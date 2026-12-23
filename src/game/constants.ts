@@ -295,6 +295,30 @@ export const DOG_CHATTER = [
   'Nhìn Cậu Vàng vẫy đuôi cưng muốn xỉu!',
 ];
 
+export const PHOTO_CHATTER = [
+  'Quán hẻm dễ thương xỉu, chụp tấm up Story liền!',
+  'Đợi xíu cho chụp pô hình xe bánh tráng em Tuyền nha!',
+  'Ké một tấm check-in với Cậu Vàng luôn nè!',
+];
+
+export const AROMA_CHATTER = [
+  'Hít hà... mùi trứng hành nướng thơm nức cả ngõ!',
+  'Trời ơi khói lên thơm quá chịu hết nổi rồi!',
+  'Mùi bơ hành xèo xèo trên bếp than nghe đã quá!',
+];
+
+export const PHONE_CHATTER = [
+  'Để lướt tin nhắn bạn xíu nha, xong cứ kêu anh!',
+  'Đang rủ thêm đứa bạn tấp vô ăn chung nè!',
+  'Check lịch xíu rồi nhận bánh nóng hổi là vừa đẹp!',
+];
+
+export const FAN_CHATTER = [
+  'Chiều nay hơi oi, đứng cạnh bếp than ấm sực luôn ha!',
+  'Quạt tay xíu cho mát mẻ rồi ăn bánh tráng nóng!',
+  'Trời chiều Sài Gòn đứng hóng gió xíu là mát ngay!',
+];
+
 export const MID_PATIENCE_CHATTER = [
   'Sắp xong chưa em ơi, bụng đánh trống rồi nè!',
   'Nhanh nhẹ giùm xíu nha em, bạn đang chờ ngoài ngõ!',

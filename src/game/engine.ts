@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { sound } from './audio';
 import {
   ANGRY_PHRASES,
+  AROMA_CHATTER,
   ARRIVING_GREETINGS,
   BANK_NAMES,
   BANKNOTES,
@@ -18,6 +19,7 @@ import {
   CUSTOMER_NAMES,
   DAY_DURATION_SEC,
   DOG_CHATTER,
+  FAN_CHATTER,
   formatVND,
   getUnlockedIngredients,
   GOLDEN_CHATTER,
@@ -27,6 +29,8 @@ import {
   MAX_EGGS_PER_PAPER,
   MID_PATIENCE_CHATTER,
   OK_PHRASES,
+  PHONE_CHATTER,
+  PHOTO_CHATTER,
   pickRandomLine,
   RIDER_ARRIVING_GREETINGS,
   TRANSFER_FUNNY_NOTES,
@@ -39,6 +43,7 @@ import { Corgi, insideCart } from './scene/corgi';
 import { createCustomerEntity, type CustomerEntity, type CustomerWaitAction } from './scene/customers';
 import { buildEnvironment, COUNTER_Y, type StallEnvironment } from './scene/environment';
 import { GrillStation } from './scene/grill';
+import { applyHumanExpression, type HumanExpression } from './scene/human';
 import { buildCounterProps, type CounterProps } from './scene/ingredients';
 import { createFirstPersonHands, createVendor, type FpHands, type VendorRig } from './scene/vendor';
 import { createGlowSprite } from './textures';
@@ -1754,6 +1759,10 @@ export class GameEngine {
     const gStatus = selG?.hasPaper ? selG.paper.getStatus() : 'empty';
     if (patRatio < 0.26) return pickRandomLine(LOW_PATIENCE_CHATTER, c.speechLine);
     if (gStatus === 'burning' && Math.random() < 0.85) return pickRandomLine(BURNING_CHATTER, c.speechLine);
+    if (c.waitAction === 'take_photo' && Math.random() < 0.85) return pickRandomLine(PHOTO_CHATTER, c.speechLine);
+    if (c.waitAction === 'sniff_aroma' && Math.random() < 0.85) return pickRandomLine(AROMA_CHATTER, c.speechLine);
+    if (c.waitAction === 'check_phone' && Math.random() < 0.78) return pickRandomLine(PHONE_CHATTER, c.speechLine);
+    if (c.waitAction === 'fan_self' && Math.random() < 0.78) return pickRandomLine(FAN_CHATTER, c.speechLine);
     if (patRatio < 0.54) return pickRandomLine(MID_PATIENCE_CHATTER, c.speechLine);
     if (gStatus === 'golden' && Math.random() < 0.72) return pickRandomLine(GOLDEN_CHATTER, c.speechLine);
     if (corgiNear && Math.random() < 0.65) return pickRandomLine(DOG_CHATTER, c.speechLine);
@@ -1761,10 +1770,28 @@ export class GameEngine {
   }
 
   private chooseWaitAction(c: CustomerEntity, patRatio: number, corgiNear: boolean): CustomerWaitAction {
-    if (patRatio < 0.26) return Math.random() < 0.62 ? 'tap_foot' : 'check_watch';
-    if (patRatio < 0.54) return Math.random() < 0.55 ? 'check_watch' : Math.random() < 0.5 ? 'tap_foot' : 'look_grill';
-    if (corgiNear && Math.random() < 0.6) return 'look_dog';
-    const pool: CustomerWaitAction[] = ['look_grill', 'look_grill', 'idle', 'stretch', 'wave_order'];
+    if (patRatio < 0.26) {
+      const pool: CustomerWaitAction[] = ['tap_foot', 'cross_arms', 'check_watch', 'fan_self'];
+      return pool[Math.floor(Math.random() * pool.length)] ?? 'tap_foot';
+    }
+    if (patRatio < 0.54) {
+      const pool: CustomerWaitAction[] = ['check_watch', 'rub_belly', 'cross_arms', 'tap_foot', 'look_grill'];
+      return pool[Math.floor(Math.random() * pool.length)] ?? 'check_watch';
+    }
+    const selG = this.grills[this.selectedGrill];
+    const isSizzling = selG?.hasPaper && selG.paper.cookProgress > 0.35;
+    if (corgiNear && Math.random() < 0.55) return Math.random() < 0.3 ? 'take_photo' : 'look_dog';
+    const pool: CustomerWaitAction[] = [
+      'look_grill',
+      isSizzling ? 'sniff_aroma' : 'idle',
+      'take_photo',
+      'sniff_aroma',
+      'check_phone',
+      'fan_self',
+      'rub_belly',
+      'stretch',
+      'wave_order',
+    ];
     const filtered = pool.filter((a) => a !== c.waitAction);
     return filtered[Math.floor(Math.random() * filtered.length)] ?? 'look_grill';
   }
@@ -1787,6 +1814,7 @@ export class GameEngine {
     c.quoteTimer -= dt;
     if (c.quoteTimer <= 0 && this.phase === 'playing') {
       c.speechLine = this.pickCustomerSpeech(c, patRatio, corgiNear);
+      c.talkTimer = 1.4;
       c.quoteTimer = 4.2 + Math.random() * 2.2;
     }
 
@@ -1835,6 +1863,7 @@ export class GameEngine {
           eggNeed >= 2 && Math.random() < 0.78
             ? `Cho phần ${eggNeed} trứng béo ngậy mang đi nha em!`
             : pickRandomLine(RIDER_ARRIVING_GREETINGS);
+        c.talkTimer = 1.4;
       } else {
         const dir = dx > 0 ? 1 : -1;
         const step = Math.min(dist, speed * dt);
@@ -1863,6 +1892,10 @@ export class GameEngine {
       this.tickWaitingDialogue(c, dt);
       let headY = stallHeadYaw + Math.sin(t * 0.8) * 0.1;
       let headX = Math.sin(t * 1.3) * 0.04;
+      let headZ = 0;
+      let armLX = -0.68;
+      let armLZ = 0;
+      let elbowLX = -0.25;
       let armRX = -0.68;
       let armRZ = -0.04;
       let elbowRX = -0.25;
@@ -1887,11 +1920,42 @@ export class GameEngine {
         armRX = -0.78;
         elbowRX = -1.18;
         headX = 0.26;
-      } else if (c.waitAction === 'tap_foot') {
+      } else if (c.waitAction === 'tap_foot' || c.waitAction === 'cross_arms') {
         headY = stallHeadYaw + Math.sin(t * 4.0) * 0.14;
-        armRZ = -0.26;
-        armRX = -0.35;
-        elbowRX = -0.95;
+        armLX = -0.48;
+        armLZ = -0.24;
+        elbowLX = -1.08;
+        armRZ = 0.24;
+        armRX = -0.48;
+        elbowRX = -1.08;
+      } else if (c.waitAction === 'take_photo') {
+        armLX = -0.96;
+        armLZ = 0.06;
+        elbowLX = -1.16;
+        headZ = Math.sin(t * 2.3) * 0.12;
+        headY = stallHeadYaw * 0.92;
+      } else if (c.waitAction === 'check_phone') {
+        armLX = -0.72;
+        armLZ = -0.14;
+        elbowLX = -1.04;
+        armRX = -0.60;
+        elbowRX = -0.95 + Math.sin(t * 6.5) * 0.07;
+        headX = 0.30;
+      } else if (c.waitAction === 'sniff_aroma') {
+        leanSide = 0.085;
+        headX = -0.05 + Math.sin(t * 3.5) * 0.05;
+        armRX = -0.84;
+        elbowRX = -1.05 + Math.sin(t * 5.2) * 0.16;
+      } else if (c.waitAction === 'fan_self') {
+        armRX = -0.94;
+        armRZ = -0.22;
+        elbowRX = -1.14 + Math.sin(t * 10.5) * 0.24;
+        headX = -0.08;
+      } else if (c.waitAction === 'rub_belly') {
+        headX = 0.22;
+        armRX = -0.50 + Math.sin(t * 4.5) * 0.07;
+        armRZ = 0.26;
+        elbowRX = -1.02;
       }
 
       c.group.rotation.z = lerpTo(c.group.rotation.z, leanSide);
@@ -1902,13 +1966,15 @@ export class GameEngine {
       c.kneeL.rotation.x = lerpTo(c.kneeL.rotation.x, 0.20);
       c.legR.rotation.x = lerpTo(c.legR.rotation.x, -0.58);
       c.kneeR.rotation.x = lerpTo(c.kneeR.rotation.x, 0.88);
-      c.armL.rotation.x = lerpTo(c.armL.rotation.x, -0.68);
-      c.elbowL.rotation.x = lerpTo(c.elbowL.rotation.x, -0.25);
+      c.armL.rotation.x = lerpTo(c.armL.rotation.x, armLX);
+      c.armL.rotation.z = lerpTo(c.armL.rotation.z, armLZ);
+      c.elbowL.rotation.x = lerpTo(c.elbowL.rotation.x, elbowLX);
       c.armR.rotation.x = lerpTo(c.armR.rotation.x, armRX);
       c.armR.rotation.z = lerpTo(c.armR.rotation.z, armRZ);
       c.elbowR.rotation.x = lerpTo(c.elbowR.rotation.x, elbowRX);
       c.headGroup.rotation.x = lerpTo(c.headGroup.rotation.x, headX);
       c.headGroup.rotation.y = lerpTo(c.headGroup.rotation.y, headY);
+      c.headGroup.rotation.z = lerpTo(c.headGroup.rotation.z, headZ);
       c.bubbleScale += (1 - c.bubbleScale) * Math.min(1, dt * 10);
       return false;
     }
@@ -1979,19 +2045,56 @@ export class GameEngine {
     return Math.abs(c.group.position.x) > 18.0;
   }
 
+  private computeCustomerExpression(c: CustomerEntity): HumanExpression {
+    if (c.state === 'happy') return 'happy';
+    if (c.state === 'angry' || c.angryLeave) return 'angry';
+    if (c.state === 'waiting') {
+      const patRatio = c.maxPatience > 0 ? c.patience / c.maxPatience : 1;
+      if (patRatio < 0.24) return 'angry';
+      if (
+        patRatio < 0.54 ||
+        c.waitAction === 'check_watch' ||
+        c.waitAction === 'tap_foot' ||
+        c.waitAction === 'cross_arms' ||
+        c.waitAction === 'rub_belly'
+      ) {
+        return 'impatient';
+      }
+      if (
+        c.waitAction === 'sniff_aroma' ||
+        c.waitAction === 'look_grill' ||
+        c.waitAction === 'look_dog' ||
+        c.waitAction === 'take_photo'
+      ) {
+        return 'curious';
+      }
+    }
+    return 'neutral';
+  }
+
   private updateCustomer(c: CustomerEntity, dt: number): boolean {
     c.walkPhase += dt * (c.angryLeave ? 8.8 : 7.4);
+    c.talkTimer = Math.max(0, c.talkTimer - dt);
 
-    // Natural eye blink
+    // Natural eye blink & dynamic 3D facial expression
     c.blinkTimer -= dt;
     if (c.blinkTimer <= 0) c.blinkTimer = 2.6 + Math.random() * 2.5;
     const blinking = c.blinkTimer < 0.12;
-    c.eyeL.scale.y = blinking ? 0.15 : 1;
-    c.eyeR.scale.y = blinking ? 0.15 : 1;
-
     const k = Math.min(1, dt * 8);
     const lerpTo = (cur: number, dst: number) => cur + (dst - cur) * k;
     const t = this.elapsed + c.id * 1.13;
+
+    const expr = this.computeCustomerExpression(c);
+    c.expression = expr;
+    const isTalking =
+      c.talkTimer > 0 ||
+      (c.state === 'waiting' && c.waitAction === 'wave_order') ||
+      (c.state === 'angry' && c.stateTimer > 0.6);
+    applyHumanExpression(c, expr, t, blinking, isTalking);
+
+    if (c.state !== 'paying') {
+      c.heldPhone.visible = c.state === 'waiting' && (c.waitAction === 'take_photo' || c.waitAction === 'check_phone');
+    }
 
     if (c.vehicleType !== 'none') {
       return this.updateVehicleCustomer(c, dt, lerpTo, t);
@@ -2014,6 +2117,7 @@ export class GameEngine {
           eggNeed >= 2 && Math.random() < 0.78
             ? `Em Tuyền ơi cho phần ${eggNeed} trứng béo ngậy nha!`
             : pickRandomLine(ARRIVING_GREETINGS);
+        c.talkTimer = 1.4;
       } else {
         const speed = 2.35 * dt;
         c.group.position.x += (dx / dist) * Math.min(speed, dist);
@@ -2043,7 +2147,7 @@ export class GameEngine {
       let bodyY = 0;
       let headX = Math.sin(t * 1.3) * 0.03;
       let headY = 0;
-      const headZ = Math.sin(t * 1.4) * 0.035;
+      let headZ = Math.sin(t * 1.4) * 0.035;
       let armLX = 0;
       let armLZ = 0.05;
       let armRX = 0;
@@ -2079,6 +2183,7 @@ export class GameEngine {
         bodyX = 0.07;
         headY = ang * 0.6;
         headX = 0.22;
+        headZ = 0.12;
         armRX = -0.52 + Math.sin(t * 6.5) * 0.16;
         elbowRX = -0.55;
       } else if (c.waitAction === 'check_watch') {
@@ -2098,6 +2203,55 @@ export class GameEngine {
         legRX = -0.12;
         kneeRX = 0.22 + Math.abs(Math.sin(t * 9.5)) * 0.22;
         headY = Math.sin(t * 3.8) * 0.12;
+      } else if (c.waitAction === 'cross_arms') {
+        armLX = -0.46;
+        armRX = -0.46;
+        armLZ = -0.32;
+        armRZ = 0.32;
+        elbowLX = -1.15;
+        elbowRX = -1.15;
+        headZ = 0.08 + Math.sin(t * 1.4) * 0.04;
+        headY = Math.sin(t * 1.8) * 0.15;
+      } else if (c.waitAction === 'take_photo') {
+        bodyX = 0.03;
+        armLX = -0.94;
+        armLZ = 0.08;
+        elbowLX = -1.18;
+        armRX = -0.72;
+        armRZ = -0.12;
+        elbowRX = -0.98;
+        headZ = Math.sin(t * 2.4) * 0.14;
+        headY = Math.sin(t * 1.5) * 0.14;
+      } else if (c.waitAction === 'check_phone') {
+        armLX = -0.68;
+        armLZ = -0.14;
+        elbowLX = -1.05;
+        armRX = -0.58;
+        armRZ = 0.18;
+        elbowRX = -0.98 + Math.sin(t * 6.5) * 0.07;
+        headX = 0.32;
+      } else if (c.waitAction === 'sniff_aroma') {
+        bodyX = 0.10;
+        headX = -0.06 + Math.sin(t * 3.5) * 0.06;
+        headZ = Math.sin(t * 2.2) * 0.08;
+        armLX = -0.16;
+        elbowLX = -0.45;
+        armRX = -0.82;
+        elbowRX = -1.05 + Math.sin(t * 5.2) * 0.18;
+      } else if (c.waitAction === 'fan_self') {
+        headX = -0.08;
+        armRX = -0.95;
+        armRZ = -0.24;
+        elbowRX = -1.15 + Math.sin(t * 10.5) * 0.25;
+        armLZ = 0.22;
+        elbowLX = -0.65;
+      } else if (c.waitAction === 'rub_belly') {
+        headX = 0.24;
+        armLZ = 0.30;
+        elbowLX = -0.92;
+        armRX = -0.52 + Math.sin(t * 4.5) * 0.08;
+        armRZ = 0.28 + Math.cos(t * 4.5) * 0.06;
+        elbowRX = -1.05;
       } else if (c.waitAction === 'stretch') {
         const breathe = Math.sin(t * 1.9);
         armLX = -0.18 + breathe * 0.12;

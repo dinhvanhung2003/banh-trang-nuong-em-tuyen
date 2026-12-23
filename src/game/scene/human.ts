@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 export type HumanAgeGroup = 'kid' | 'teen' | 'adult' | 'elder';
 export type HumanBottom = 'pants' | 'shorts' | 'skirt';
+export type HumanExpression = 'neutral' | 'happy' | 'curious' | 'impatient' | 'angry' | 'talking';
 
 export interface HumanStyle {
   gender: 'female' | 'male';
@@ -43,6 +44,12 @@ export interface HumanRig {
   kneeR: THREE.Group;
   eyeL: THREE.Group;
   eyeR: THREE.Group;
+  browL: THREE.Mesh;
+  browR: THREE.Mesh;
+  lipArc: THREE.Mesh;
+  mouthOpen: THREE.Mesh;
+  happySquintL: THREE.Mesh;
+  happySquintR: THREE.Mesh;
 }
 
 const faceTexCache = new Map<number, THREE.CanvasTexture>();
@@ -558,11 +565,11 @@ export function buildRealisticHuman(style: HumanStyle): HumanRig {
   noseBridge.rotation.x = 0.45;
   head.add(noseBridge);
 
-  // Detailed layered eyes (white sclera + dark iris + pupil + specular catchlight + lash line + curved eyebrow!)
+  // Detailed layered eyes (white sclera + dark iris + pupil + catchlight + lash line + curved eyebrow + happy squint!)
   const scleraMat = new THREE.MeshBasicMaterial({ color: 0xfbf9f5 });
   const irisMat = new THREE.MeshBasicMaterial({ color: 0x3b2316 });
   const shineMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const makeEye = (ex: number): THREE.Group => {
+  const makeEye = (ex: number) => {
     const eg = new THREE.Group();
     eg.position.set(ex, 0.014, 0.088);
     const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.018, 12, 10), scleraMat);
@@ -584,19 +591,40 @@ export function buildRealisticHuman(style: HumanStyle): HumanRig {
     brow.position.set(ex, 0.036, 0.090);
     brow.rotation.z = Math.PI * 0.14;
     head.add(brow);
-    return eg;
-  };
-  const eyeL = makeEye(-0.035);
-  const eyeR = makeEye(0.035);
 
-  // Soft smiling lips
-  const lip = new THREE.Mesh(
+    // Happy squinting crescent (`^`) shown on joyful reactions
+    const squint = new THREE.Mesh(new THREE.TorusGeometry(0.015, 0.0032, 6, 12, Math.PI), darkMat);
+    squint.position.set(ex, 0.013, 0.096);
+    squint.visible = false;
+    head.add(squint);
+    return { eg, brow, squint };
+  };
+  const leftEye = makeEye(-0.035);
+  const rightEye = makeEye(0.035);
+  const eyeL = leftEye.eg;
+  const eyeR = rightEye.eg;
+  const browL = leftEye.brow;
+  const browR = rightEye.brow;
+  const happySquintL = leftEye.squint;
+  const happySquintR = rightEye.squint;
+
+  // Soft smiling lips + articulated mouth cavity for speaking / surprised expressions
+  const lipArc = new THREE.Mesh(
     new THREE.TorusGeometry(0.017, 0.0046, 6, 14, Math.PI * 0.85),
     new THREE.MeshStandardMaterial({ color: 0xc95a5a, roughness: 0.42 }),
   );
-  lip.position.set(0, -0.052, 0.087);
-  lip.rotation.z = Math.PI * 1.075;
-  head.add(lip);
+  lipArc.position.set(0, -0.052, 0.087);
+  lipArc.rotation.z = Math.PI * 1.075;
+  head.add(lipArc);
+
+  const mouthOpen = new THREE.Mesh(
+    new THREE.SphereGeometry(0.013, 10, 8),
+    new THREE.MeshBasicMaterial({ color: 0x5c181d }),
+  );
+  mouthOpen.position.set(0, -0.057, 0.086);
+  mouthOpen.scale.set(1.05, 0.65, 0.35);
+  mouthOpen.visible = false;
+  head.add(mouthOpen);
 
   // Optional elder moustache
   if (style.moustache) {
@@ -786,5 +814,103 @@ export function buildRealisticHuman(style: HumanStyle): HumanRig {
     bodyRoot.scale.setScalar(style.heightScale);
   }
 
-  return { group, bodyRoot, head, armL, armR, elbowL, elbowR, legL, legR, kneeL, kneeR, eyeL, eyeR };
+  return {
+    group,
+    bodyRoot,
+    head,
+    armL,
+    armR,
+    elbowL,
+    elbowR,
+    legL,
+    legR,
+    kneeL,
+    kneeR,
+    eyeL,
+    eyeR,
+    browL,
+    browR,
+    lipArc,
+    mouthOpen,
+    happySquintL,
+    happySquintR,
+  };
+}
+
+export function applyHumanExpression(
+  rig: Pick<
+    HumanRig,
+    'eyeL' | 'eyeR' | 'browL' | 'browR' | 'lipArc' | 'mouthOpen' | 'happySquintL' | 'happySquintR'
+  >,
+  expr: HumanExpression,
+  time: number,
+  blinking: boolean,
+  talking: boolean,
+): void {
+  const showSquint = expr === 'happy' && !talking;
+  rig.eyeL.visible = !showSquint;
+  rig.eyeR.visible = !showSquint;
+  rig.happySquintL.visible = showSquint;
+  rig.happySquintR.visible = showSquint;
+
+  const eyeScaleY = blinking
+    ? 0.14
+    : expr === 'curious'
+      ? 1.15
+      : expr === 'angry'
+        ? 0.65
+        : expr === 'impatient'
+          ? 0.82
+          : 1.0;
+  rig.eyeL.scale.y = eyeScaleY;
+  rig.eyeR.scale.y = eyeScaleY;
+
+  const baseBrow = Math.PI * 0.14;
+  if (expr === 'angry') {
+    rig.browL.position.y = 0.030;
+    rig.browR.position.y = 0.030;
+    rig.browL.rotation.z = baseBrow - 0.28;
+    rig.browR.rotation.z = baseBrow + 0.28;
+  } else if (expr === 'impatient') {
+    rig.browL.position.y = 0.032;
+    rig.browR.position.y = 0.032;
+    rig.browL.rotation.z = baseBrow - 0.16;
+    rig.browR.rotation.z = baseBrow + 0.16;
+  } else if (expr === 'happy' || expr === 'curious') {
+    rig.browL.position.y = 0.042;
+    rig.browR.position.y = 0.042;
+    rig.browL.rotation.z = baseBrow + 0.08;
+    rig.browR.rotation.z = baseBrow - 0.08;
+  } else {
+    rig.browL.position.y = 0.036;
+    rig.browR.position.y = 0.036;
+    rig.browL.rotation.z = baseBrow;
+    rig.browR.rotation.z = baseBrow;
+  }
+
+  // Flip lip arc upward vs downward frown while keeping mouth anchored in jaw slot
+  if (expr === 'angry' || expr === 'impatient') {
+    rig.lipArc.rotation.z = Math.PI * 0.075;
+    rig.lipArc.position.y = -0.068;
+    rig.lipArc.scale.set(expr === 'angry' ? 1.15 : 0.92, expr === 'angry' ? 1.05 : 0.60, 1);
+  } else {
+    rig.lipArc.rotation.z = Math.PI * 1.075;
+    rig.lipArc.position.y = -0.052;
+    rig.lipArc.scale.set(expr === 'happy' ? 1.22 : 1.0, expr === 'happy' ? 1.15 : 1.0, 1);
+  }
+
+  if (talking) {
+    rig.mouthOpen.visible = true;
+    const talkAmp = 0.42 + Math.abs(Math.sin(time * 15)) * 0.68;
+    rig.mouthOpen.scale.set(1.05, talkAmp, 0.35);
+    rig.lipArc.scale.y = 0.72;
+  } else if (expr === 'happy') {
+    rig.mouthOpen.visible = true;
+    rig.mouthOpen.scale.set(1.12, 0.62, 0.35);
+  } else if (expr === 'curious') {
+    rig.mouthOpen.visible = true;
+    rig.mouthOpen.scale.set(0.68, 0.68, 0.35);
+  } else {
+    rig.mouthOpen.visible = false;
+  }
 }

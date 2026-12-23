@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { IngredientId, PaymentKind } from '../types';
-import { buildRealisticHuman, type HumanAgeGroup, type HumanStyle } from './human';
+import { buildRealisticHuman, type HumanAgeGroup, type HumanExpression, type HumanStyle } from './human';
 
 export type CustomerState = 'walking_in' | 'waiting' | 'paying' | 'happy' | 'angry' | 'leaving';
 export type CustomerVehicleType = 'none' | 'scooter' | 'bicycle';
@@ -11,7 +11,13 @@ export type CustomerWaitAction =
   | 'look_dog'
   | 'check_watch'
   | 'tap_foot'
-  | 'stretch';
+  | 'stretch'
+  | 'take_photo'
+  | 'sniff_aroma'
+  | 'fan_self'
+  | 'cross_arms'
+  | 'rub_belly'
+  | 'check_phone';
 
 export interface CustomerEntity {
   id: number;
@@ -32,9 +38,11 @@ export interface CustomerEntity {
   reactionText: string;
   speechLine: string;
   waitAction: CustomerWaitAction;
+  expression: HumanExpression;
   actionTimer: number;
   quoteTimer: number;
   greetWaveTimer: number;
+  talkTimer: number;
   angryLeave: boolean;
   heldBag: THREE.Group;
   bagInVehicle: THREE.Group | null;
@@ -53,6 +61,12 @@ export interface CustomerEntity {
   kneeR: THREE.Group;
   eyeL: THREE.Group;
   eyeR: THREE.Group;
+  browL: THREE.Mesh;
+  browR: THREE.Mesh;
+  lipArc: THREE.Mesh;
+  mouthOpen: THREE.Mesh;
+  happySquintL: THREE.Mesh;
+  happySquintR: THREE.Mesh;
   wheelF: THREE.Object3D | null;
   wheelR: THREE.Object3D | null;
   pedalGroup: THREE.Object3D | null;
@@ -474,9 +488,11 @@ export function createCustomerEntity(
     reactionText: '',
     speechLine: '',
     waitAction: 'idle',
+    expression: 'neutral',
     actionTimer: 1.5,
     quoteTimer: 3.5 + Math.random() * 2,
     greetWaveTimer: 0,
+    talkTimer: 0,
     angryLeave: false,
     heldBag,
     bagInVehicle,
@@ -495,6 +511,12 @@ export function createCustomerEntity(
     kneeR: rig.kneeR,
     eyeL: rig.eyeL,
     eyeR: rig.eyeR,
+    browL: rig.browL,
+    browR: rig.browR,
+    lipArc: rig.lipArc,
+    mouthOpen: rig.mouthOpen,
+    happySquintL: rig.happySquintL,
+    happySquintR: rig.happySquintR,
     wheelF,
     wheelR,
     pedalGroup,
