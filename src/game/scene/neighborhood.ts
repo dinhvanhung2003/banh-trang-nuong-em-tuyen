@@ -38,6 +38,18 @@ interface HouseSpec {
 
 export interface NeighborhoodResult {
   colliders: BoxCollider[];
+  noelBulbs: THREE.MeshStandardMaterial[];
+  starMat: THREE.MeshStandardMaterial;
+  addNoelGarland: (
+    parent: THREE.Object3D,
+    p1: THREE.Vector3,
+    p2: THREE.Vector3,
+    sag?: number,
+    withPineSwag?: boolean,
+    withOrnaments?: boolean,
+  ) => void;
+  createNoelWreath: (scale?: number) => THREE.Group;
+  updateNoelLights: (time: number) => void;
 }
 
 export function buildNeighborhood(
@@ -438,8 +450,125 @@ export function buildNeighborhood(
   southHouses.forEach(buildHouse);
   alleyAndSkyline.forEach(buildHouse);
 
-  // --- Street Utility Poles + Continuous Overhead Wire Network ---
+  // --- Noel Holiday Lighting Materials & Shared Ornament Builders ---
   const wireMat = new THREE.MeshBasicMaterial({ color: 0x16161a });
+  const pineGarlandMat = new THREE.MeshStandardMaterial({ color: 0x1f5c2e, roughness: 0.85 });
+  const ribbonRedMat = new THREE.MeshStandardMaterial({ color: 0xd62828, roughness: 0.48 });
+  const baubleRedMat = new THREE.MeshStandardMaterial({ color: 0xd92626, roughness: 0.16, metalness: 0.72 });
+  const baubleGoldMat = new THREE.MeshStandardMaterial({ color: 0xf5b82e, roughness: 0.18, metalness: 0.78 });
+  const starMat = new THREE.MeshStandardMaterial({
+    color: 0xffe478,
+    emissive: 0xffb703,
+    emissiveIntensity: 1.15,
+    roughness: 0.25,
+  });
+
+  const noelBulbs = [0xff3b3b, 0xffd43b, 0x2ecc71, 0x74d4ff].map(
+    (hex) =>
+      new THREE.MeshStandardMaterial({
+        color: hex,
+        emissive: hex,
+        emissiveIntensity: 1.25,
+        roughness: 0.22,
+      }),
+  );
+  const bulbGeo = new THREE.SphereGeometry(0.038, 8, 6);
+  const baubleGeo = new THREE.SphereGeometry(0.062, 10, 8);
+
+  const starShape = new THREE.Shape();
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 === 0 ? 0.23 : 0.10;
+    const a = (i / 10) * Math.PI * 2 + Math.PI / 2;
+    const sx = Math.cos(a) * r;
+    const sy = Math.sin(a) * r;
+    if (i === 0) starShape.moveTo(sx, sy);
+    else starShape.lineTo(sx, sy);
+  }
+  starShape.closePath();
+  const starGeo = new THREE.ExtrudeGeometry(starShape, {
+    depth: 0.036,
+    bevelEnabled: true,
+    bevelThickness: 0.01,
+    bevelSize: 0.008,
+    bevelSegments: 2,
+  });
+  starGeo.center();
+
+  const createNoelWreath = (scale = 1): THREE.Group => {
+    const wg = new THREE.Group();
+    wg.scale.setScalar(scale);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.062, 8, 18), pineGarlandMat);
+    wg.add(ring);
+    // Crimson ribbon bow & tails at bottom/top of wreath
+    for (const s of [-1, 1]) {
+      const loop = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), ribbonRedMat);
+      loop.scale.set(1.25, 0.72, 0.45);
+      loop.position.set(0.058 * s, 0.23, 0.055);
+      loop.rotation.z = -0.35 * s;
+      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.14, 0.016), ribbonRedMat);
+      tail.position.set(0.038 * s, 0.13, 0.052);
+      tail.rotation.z = 0.24 * s;
+      wg.add(loop, tail);
+    }
+    const knot = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 6), baubleGoldMat);
+    knot.position.set(0, 0.225, 0.065);
+    wg.add(knot);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + 0.5;
+      const b = new THREE.Mesh(bulbGeo, noelBulbs[i % noelBulbs.length]);
+      b.scale.setScalar(0.75);
+      b.position.set(Math.cos(a) * 0.22, Math.sin(a) * 0.22, 0.06);
+      wg.add(b);
+    }
+    return wg;
+  };
+
+  const addNoelGarland = (
+    parent: THREE.Object3D,
+    p1: THREE.Vector3,
+    p2: THREE.Vector3,
+    sag = 0.34,
+    withPineSwag = true,
+    withOrnaments = false,
+  ) => {
+    const mid = p1.clone().lerp(p2, 0.5);
+    mid.y = Math.min(p1.y, p2.y) - sag;
+    const curve = new THREE.CatmullRomCurve3([p1, mid, p2]);
+    const radius = withPineSwag ? 0.034 : 0.011;
+    parent.add(
+      new THREE.Mesh(new THREE.TubeGeometry(curve, 18, radius, 6, false), withPineSwag ? pineGarlandMat : wireMat),
+    );
+    const len = p1.distanceTo(p2);
+    const bulbCount = Math.max(6, Math.min(18, Math.round(len * 1.45)));
+    for (let i = 1; i < bulbCount; i++) {
+      const u = i / bulbCount;
+      const pt = curve.getPoint(u);
+      const b = new THREE.Mesh(bulbGeo, noelBulbs[i % noelBulbs.length]);
+      b.position.copy(pt);
+      b.position.y -= withPineSwag ? 0.048 : 0.035;
+      parent.add(b);
+
+      // Subtle warm glow sprites on select bulbs & hanging ornaments along main spans
+      if (withOrnaments && (i === Math.floor(bulbCount / 2) || i % 4 === 0)) {
+        const dropLen = i === Math.floor(bulbCount / 2) ? 0.34 : 0.22;
+        const dropStem = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, dropLen, 5), wireMat);
+        dropStem.position.set(pt.x, pt.y - dropLen * 0.5, pt.z);
+        parent.add(dropStem);
+        if (i === Math.floor(bulbCount / 2)) {
+          const hangStar = new THREE.Mesh(starGeo, starMat);
+          hangStar.scale.setScalar(0.88);
+          hangStar.position.set(pt.x, pt.y - dropLen - 0.08, pt.z);
+          parent.add(hangStar);
+        } else {
+          const orb = new THREE.Mesh(baubleGeo, i % 8 === 0 ? baubleRedMat : baubleGoldMat);
+          orb.position.set(pt.x, pt.y - dropLen - 0.03, pt.z);
+          parent.add(orb);
+        }
+      }
+    }
+  };
+
+  // --- Street Utility Poles + Festive Noel Streetlight Decor + Continuous Wire Network ---
   const buildUtilityPole = (x: number, z: number, withLamp: boolean, realLight: boolean, lampDir: 1 | -1) => {
     const pg = new THREE.Group();
     pg.position.set(x, 0, z);
@@ -464,16 +593,42 @@ export function buildNeighborhood(
     meter.position.set(0, 1.9, 0.16);
     pg.add(meter);
 
+    // Coiled evergreen tinsel & twinkling fairy lights spiraling around every streetlight pole!
+    const spiralPts: THREE.Vector3[] = [];
+    const spiralTurns = 3.5;
+    for (let s = 0; s <= 24; s++) {
+      const t = s / 24;
+      const a = t * Math.PI * 2 * spiralTurns;
+      const py = 1.65 + t * 2.10;
+      spiralPts.push(new THREE.Vector3(Math.cos(a) * 0.142, py, Math.sin(a) * 0.142));
+    }
+    const spiralCurve = new THREE.CatmullRomCurve3(spiralPts);
+    pg.add(new THREE.Mesh(new THREE.TubeGeometry(spiralCurve, 32, 0.024, 6, false), pineGarlandMat));
+    for (let s = 1; s < 14; s++) {
+      const pt = spiralCurve.getPoint(s / 14);
+      const b = new THREE.Mesh(bulbGeo, noelBulbs[s % noelBulbs.length]);
+      b.scale.setScalar(0.82);
+      b.position.copy(pt).multiplyScalar(1.08);
+      b.position.y = pt.y;
+      pg.add(b);
+    }
+
+    // Festive Noel Wreath + Red Bow facing the street
+    const wreath = createNoelWreath(0.95);
+    wreath.position.set(0, 2.86, lampDir * 0.18);
+    if (lampDir < 0) wreath.rotation.y = Math.PI;
+    pg.add(wreath);
+
     if (withLamp) {
       const arm = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, 0.82), mats.metal);
       arm.position.set(0, 3.98, lampDir * 0.4);
       arm.rotation.x = lampDir * -0.18;
       pg.add(arm);
-      const hood = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.07, 0.34), mats.metal);
+      const hood = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.07, 0.36), ribbonRedMat);
       hood.position.set(0, 4.05, lampDir * 0.78);
       pg.add(hood);
       const bulb = new THREE.Mesh(
-        new THREE.SphereGeometry(0.09, 10, 8),
+        new THREE.SphereGeometry(0.095, 10, 8),
         new THREE.MeshBasicMaterial({ color: 0xffd27a }),
       );
       bulb.position.set(0, 3.98, lampDir * 0.78);
@@ -483,14 +638,39 @@ export function buildNeighborhood(
           map: mats.glowSprite,
           color: 0xffbd59,
           transparent: true,
-          opacity: 0.56,
+          opacity: 0.62,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
         }),
       );
       halo.position.copy(bulb.position);
-      halo.scale.set(2.2, 2.2, 1);
+      halo.scale.set(2.4, 2.4, 1);
       pg.add(halo);
+
+      // Glowing golden 5-point Christmas Star crowning the streetlight!
+      const star = new THREE.Mesh(starGeo, starMat);
+      star.position.set(0, 4.35, lampDir * 0.44);
+      if (lampDir < 0) star.rotation.y = Math.PI;
+      pg.add(star);
+      const starHalo = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: mats.glowSprite,
+          color: 0xffe066,
+          transparent: true,
+          opacity: 0.45,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        }),
+      );
+      starHalo.position.copy(star.position);
+      starHalo.scale.set(1.45, 1.45, 1);
+      pg.add(starHalo);
+
+      // Dangling golden bauble under the lamp arm
+      const bell = new THREE.Mesh(baubleGeo, baubleRedMat);
+      bell.position.set(0, 3.82, lampDir * 0.52);
+      pg.add(bell);
+
       if (realLight) {
         const streetLight = new THREE.PointLight(0xffb85c, 2.2, 11.5, 1.45);
         streetLight.position.set(0, 3.85, lampDir * 0.85);
@@ -506,16 +686,16 @@ export function buildNeighborhood(
     [-27.5, true, false],
     [-15.2, true, true],
     [-3.85, true, true],
-    [3.95, false, false],
+    [3.95, true, false],
     [15.4, true, true],
     [27.5, true, false],
   ];
   northPoles.forEach(([px, lamp, realLight]) => buildUtilityPole(px, -5.25, lamp, realLight, 1));
 
-  // South-side poles along outer curb segments
+  // South-side poles along outer curb segments (symmetric street lamps on foreground side too!)
   buildUtilityPole(-20.0, -1.62, false, false, -1);
-  buildUtilityPole(-7.2, -1.62, false, false, -1);
-  buildUtilityPole(7.4, -1.62, false, false, -1);
+  buildUtilityPole(-7.2, -1.62, true, false, -1);
+  buildUtilityPole(7.4, -1.62, true, false, -1);
   buildUtilityPole(20.5, -1.62, false, false, -1);
 
   const addWireSpan = (p1: THREE.Vector3, p2: THREE.Vector3, sag = 0.28) => {
@@ -530,9 +710,17 @@ export function buildNeighborhood(
     const x2 = northPoles[i + 1][0];
     addWireSpan(new THREE.Vector3(x1 - 0.35, 4.65, -5.25), new THREE.Vector3(x2 - 0.35, 4.65, -5.25), 0.34);
     addWireSpan(new THREE.Vector3(x1, 4.65, -5.25), new THREE.Vector3(x2, 4.65, -5.25), 0.42);
-    addWireSpan(new THREE.Vector3(x1 + 0.35, 4.35, -5.25), new THREE.Vector3(x2 + 0.35, 4.40, -5.25), 0.28);
+    // Festive Noel overhead pine & fairy light garland strung pole-to-pole across the north sidewalk!
+    addNoelGarland(
+      group,
+      new THREE.Vector3(x1, 4.18, -5.20),
+      new THREE.Vector3(x2, 4.18, -5.20),
+      Math.abs(x2 - x1) < 10 ? 0.42 : 0.56,
+      true,
+      true,
+    );
   }
-  // Cross-street power drops across the avenue
+  // Cross-street power & festive Noel overhead arches spanning across the road!
   [
     [-20.0, -15.2],
     [-7.2, -3.85],
@@ -540,11 +728,19 @@ export function buildNeighborhood(
     [20.5, 15.4],
   ].forEach(([sx, nx]) => {
     addWireSpan(new THREE.Vector3(sx, 4.55, -1.62), new THREE.Vector3(nx, 4.55, -5.25), 0.26);
+    addNoelGarland(
+      group,
+      new THREE.Vector3(sx, 4.02, -1.62),
+      new THREE.Vector3(nx, 4.02, -5.25),
+      0.38,
+      true,
+      Math.abs(sx) < 10,
+    );
   });
   addWireSpan(new THREE.Vector3(-3.85, 4.35, -5.25), new THREE.Vector3(-0.1, 3.95, -6.4), 0.18);
   addWireSpan(new THREE.Vector3(15.4, 4.35, -5.25), new THREE.Vector3(16.4, 3.95, -6.4), 0.18);
 
-  // --- Sidewalk Street Trees ("Cây Xà Cừ / Cây Bàng") ---
+  // --- Sidewalk Street Trees ("Cây Xà Cừ / Cây Bàng") + Fairy Lights & Christmas Baubles ---
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4230, roughness: 0.92 });
   const canopyMat = new THREE.MeshStandardMaterial({ color: 0x2f5932, roughness: 0.85 });
   const canopyAltMat = new THREE.MeshStandardMaterial({ color: 0x3b693c, roughness: 0.85 });
@@ -574,6 +770,23 @@ export function buildNeighborhood(
       leaf.castShadow = true;
       tg.add(leaf);
     });
+
+    // Spiraled twinkling Noel fairy lights + ornaments around tree trunk & lush canopy
+    for (let i = 0; i < 14; i++) {
+      const a = i * 1.15;
+      const inTrunk = i < 4;
+      const rr = (inTrunk ? 0.21 : 0.88 + (i % 3) * 0.18) * scale;
+      const yy = (inTrunk ? 1.1 + i * 0.28 : 2.15 + ((i * 3) % 5) * 0.22) * scale;
+      const b = new THREE.Mesh(bulbGeo, noelBulbs[i % noelBulbs.length]);
+      b.position.set(Math.cos(a) * rr, yy, Math.sin(a) * rr);
+      tg.add(b);
+      if (!inTrunk && i % 3 === 0) {
+        const orb = new THREE.Mesh(baubleGeo, i % 6 === 0 ? baubleRedMat : baubleGoldMat);
+        orb.position.set(Math.cos(a + 0.35) * rr * 1.02, yy - 0.12, Math.sin(a + 0.35) * rr * 1.02);
+        tg.add(orb);
+      }
+    }
+
     addCollider(x, z, 0.52, 0.52);
     group.add(tg);
   };
@@ -642,5 +855,20 @@ export function buildNeighborhood(
   buildSidewalkSet(16.6, -5.55); // Phở Anh Hai sidewalk table
   buildSidewalkSet(-15.5, -5.55); // Cơm Bình Dân sidewalk table
 
-  return { colliders };
+  const updateNoelLights = (time: number) => {
+    noelBulbs.forEach((mat, idx) => {
+      const wave = 0.5 + 0.5 * Math.sin(time * 3.4 + idx * 1.57);
+      mat.emissiveIntensity = 0.55 + wave * 1.35;
+    });
+    starMat.emissiveIntensity = 0.95 + Math.sin(time * 2.6) * 0.35;
+  };
+
+  return {
+    colliders,
+    noelBulbs,
+    starMat,
+    addNoelGarland,
+    createNoelWreath,
+    updateNoelLights,
+  };
 }

@@ -222,7 +222,7 @@ export function buildEnvironment(scene: THREE.Scene): StallEnvironment {
   const stoolMatRed = new THREE.MeshStandardMaterial({ color: 0xc4352f, roughness: 0.42, metalness: 0.05 });
 
   // --- Entire Vietnamese Street & Surrounding Neighborhood ---
-  const { colliders } = buildNeighborhood(group, {
+  const { colliders, addNoelGarland, createNoelWreath, updateNoelLights } = buildNeighborhood(group, {
     asphalt: asphaltMat,
     ton: tonMat,
     metal: matMetal,
@@ -691,6 +691,16 @@ export function buildEnvironment(scene: THREE.Scene): StallEnvironment {
   cart.add(createLantern(-1.72, 2.38, -0.58, 0xe84838, 0.2, 0.92));
   cart.add(createLantern(1.72, 2.38, -0.58, 0xf2b035, 1.8, 0.92));
 
+  // Festive Noel pine garland across canopy beam + cozy corner wreaths & street-to-stall fairy light drops
+  addNoelGarland(cart, new THREE.Vector3(-1.95, 2.94, -0.68), new THREE.Vector3(1.95, 2.94, -0.68), 0.14, true, false);
+  addNoelGarland(group, new THREE.Vector3(-7.2, 3.88, -1.62), new THREE.Vector3(-1.98, 2.94, -0.64), 0.34, true, true);
+  addNoelGarland(group, new THREE.Vector3(7.4, 3.88, -1.62), new THREE.Vector3(1.98, 2.94, -0.64), 0.34, true, true);
+  [-1.86, 1.86].forEach((wx) => {
+    const w = createNoelWreath(0.65);
+    w.position.set(wx, 2.55, -0.54);
+    cart.add(w);
+  });
+
   // Upgrade lanterns group
   const upgradeLanternGroup = new THREE.Group();
   upgradeLanternGroup.add(createLantern(-1.32, 2.24, -0.56, 0xff5e7e, 0.9, 0.82));
@@ -872,6 +882,7 @@ export function buildEnvironment(scene: THREE.Scene): StallEnvironment {
         lm.pivot.rotation.x = Math.cos(time * 1.05 + lm.phase * 1.3) * 0.03;
         lm.mat.emissiveIntensity = 0.78 + Math.sin(time * 3.1 + lm.phase) * 0.06 + p * 0.2;
       });
+      updateNoelLights(time);
 
       const posAttr = fireflies.geometry.getAttribute('position') as THREE.BufferAttribute;
       for (let i = 0; i < ffCount; i++) {
