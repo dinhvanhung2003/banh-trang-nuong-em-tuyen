@@ -94,7 +94,6 @@ export class GameEngine {
   private rating = 4.6;
   private activeTool: ActiveTool = 'none';
   private selectedGrill = 0;
-  private fanBoostTimer = 0;
   private spawnTimer = 1.6;
   private lastSummary: DaySummary | null = null;
   private statusTip = 'Chạm vào chồng Bánh Tráng để đặt lên bếp!';
@@ -239,7 +238,10 @@ export class GameEngine {
     this.phase = 'title';
     sound.setSizzleIntensity(0);
     this.clearCustomersAndOrders();
-    this.grills.forEach((g) => g.clearPaper());
+    this.grills.forEach((g) => {
+      g.clearPaper();
+      g.fanBoost = 0;
+    });
     const showcase = createCustomerEntity(99, 1, 'Bạn Linh', ['egg', 'scallion', 'chili'], 25000, 999, false);
     showcase.group.position.set(0, 0, -1.62);
     showcase.state = 'waiting';
@@ -296,13 +298,16 @@ export class GameEngine {
   public triggerFan(): void {
     sound.unlock();
     if (this.phase !== 'playing') return;
-    this.fanBoostTimer = this.upgrades.turboFan ? 4.8 : 3.5;
-    this.props.triggerFanWave();
+    const g = this.grills[this.selectedGrill];
+    if (!g || !g.unlocked) return;
+    g.fanBoost = this.upgrades.turboFan ? 4.8 : 3.5;
+    g.burstFanSparks();
+    this.props.triggerFanWave(g.targetX + 0.3);
     sound.playFanWhoosh();
-    this.grills.forEach((g) => {
-      if (g.unlocked) g.burstFanSparks();
-    });
-    this.statusTip = 'Than hồng rực cháy! Bánh đang giòn nhanh hơn!';
+    const twoGrills = this.grills[1].unlocked;
+    this.statusTip = twoGrills
+      ? `Đang quạt bếp ${g.index === 0 ? 'trái' : 'phải'} — than hồng rực cháy!`
+      : 'Than hồng rực cháy! Bánh đang giòn nhanh hơn!';
     this.emitHud();
   }
 
@@ -420,7 +425,10 @@ export class GameEngine {
 
   private startDayShift(): void {
     this.clearCustomersAndOrders();
-    this.grills.forEach((g) => g.clearPaper());
+    this.grills.forEach((g) => {
+      g.clearPaper();
+      g.fanBoost = 0;
+    });
     this.phase = 'playing';
     this.dayTimer = 0;
     this.dayRevenue = 0;
@@ -959,10 +967,6 @@ export class GameEngine {
     this.props.update(dt, this.elapsed);
 
     if (this.phase === 'playing') {
-      if (this.fanBoostTimer > 0) {
-        this.fanBoostTimer = Math.max(0, this.fanBoostTimer - dt);
-      }
-
       if (this.mode === 'shift') {
         this.dayTimer += dt;
         if (this.dayTimer >= DAY_DURATION_SEC) {
@@ -981,14 +985,17 @@ export class GameEngine {
 
       // Update grills & dynamic sizzle audio!
       let maxHeatAudio = 0;
+      let anyBoost = false;
       for (const g of this.grills) {
         if (!g.unlocked) continue;
-        g.update(dt, this.elapsed, this.fanBoostTimer > 0, this.upgrades.turboFan);
+        if (g.fanBoost > 0) g.fanBoost = Math.max(0, g.fanBoost - dt);
+        g.update(dt, this.elapsed, g.fanBoost > 0, this.upgrades.turboFan);
         if (g.hasPaper) {
           maxHeatAudio = Math.max(maxHeatAudio, 0.42 + g.paper.cookProgress * 0.55);
+          if (g.fanBoost > 0) anyBoost = true;
         }
       }
-      sound.setSizzleIntensity(maxHeatAudio, this.fanBoostTimer > 0);
+      sound.setSizzleIntensity(maxHeatAudio, anyBoost);
     } else {
       // Gentle living world animation on title / pause
       for (const g of this.grills) {
@@ -1201,6 +1208,7 @@ export class GameEngine {
       };
     });
 
+    const selG = this.grills[this.selectedGrill];
     this.onHudUpdate({
       phase: this.phase,
       mode: this.mode,
@@ -1214,8 +1222,8 @@ export class GameEngine {
       combo: this.combo,
       rating: this.rating,
       activeTool: this.activeTool,
-      fanActive: this.fanBoostTimer > 0,
-      fanBoostRemaining: this.fanBoostTimer,
+      fanActive: (selG?.fanBoost ?? 0) > 0,
+      fanBoostRemaining: selG?.fanBoost ?? 0,
       selectedGrill: this.selectedGrill,
       muted: sound.isMuted(),
       musicMuted: sound.isMusicMuted(),

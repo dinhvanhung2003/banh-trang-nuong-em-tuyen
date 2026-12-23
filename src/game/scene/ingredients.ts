@@ -10,7 +10,7 @@ export interface CounterProps {
   trays: Map<IngredientId, THREE.Group>;
   setUnlocked(ids: IngredientId[]): void;
   setActiveTool(tool: string): void;
-  triggerFanWave(): void;
+  triggerFanWave(targetX?: number): void;
   update(dt: number, time: number): void;
 }
 
@@ -319,6 +319,7 @@ export function buildCounterProps(): CounterProps {
   group.add(fanGroup);
 
   let fanWave = 0;
+  let fanTargetX = 0.36;
   let activeId = 'none';
   const baseYMap = new Map<string, number>();
   trays.forEach((obj, id) => baseYMap.set(id, obj.position.y));
@@ -340,7 +341,8 @@ export function buildCounterProps(): CounterProps {
     setActiveTool(tool: string) {
       activeId = tool;
     },
-    triggerFanWave() {
+    triggerFanWave(targetX?: number) {
+      fanTargetX = targetX ?? 0.36;
       fanWave = 1.0;
     },
     update(dt: number, time: number) {
@@ -357,7 +359,7 @@ export function buildCounterProps(): CounterProps {
       if (fanWave > 0) {
         fanWave = Math.max(0, fanWave - dt * 1.45);
         const f = Math.sin(fanWave * Math.PI);
-        fanGroup.position.x = THREE.MathUtils.lerp(1.16, 0.36, f);
+        fanGroup.position.x = THREE.MathUtils.lerp(1.16, fanTargetX, f);
         fanGroup.position.y = THREE.MathUtils.lerp(COUNTER_Y + 0.04, COUNTER_Y + 0.34, f);
         fanGroup.position.z = THREE.MathUtils.lerp(0.36, 0.48, f);
         fanGroup.rotation.x = -0.35 - Math.sin(time * 28) * 0.52 * f;

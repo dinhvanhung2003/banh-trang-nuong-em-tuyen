@@ -569,6 +569,7 @@ export class GrillStation {
   public readonly emberLight: THREE.PointLight;
   public unlocked = false;
   public hasPaper = false;
+  public fanBoost = 0;
   public targetX = 0;
 
   private readonly emberMat: THREE.ShaderMaterial;
