@@ -53,7 +53,68 @@ export interface HumanRig {
 }
 
 const faceTexCache = new Map<number, THREE.CanvasTexture>();
+const skinTexCache = new Map<number, { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture }>();
 const clothTexCache = new Map<string, THREE.CanvasTexture>();
+
+export function getSkinTextures(skinHex: number): { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture } {
+  const cached = skinTexCache.get(skinHex);
+  if (cached) return cached;
+
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d')!;
+  const bc = document.createElement('canvas');
+  bc.width = 128;
+  bc.height = 128;
+  const bctx = bc.getContext('2d')!;
+
+  const base = new THREE.Color(skinHex);
+  ctx.fillStyle = `#${base.getHexString()}`;
+  ctx.fillRect(0, 0, 128, 128);
+  bctx.fillStyle = '#808080';
+  bctx.fillRect(0, 0, 128, 128);
+
+  // Subtle warm subsurface skin mottling & fine dermal pores
+  let s = skinHex & 0xffff;
+  const rnd = () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+  for (let i = 0; i < 42; i++) {
+    const x = rnd() * 128;
+    const y = rnd() * 128;
+    const rad = 10 + rnd() * 18;
+    const gr = ctx.createRadialGradient(x, y, 1, x, y, rad);
+    gr.addColorStop(0, rnd() > 0.45 ? 'rgba(232, 122, 102, 0.08)' : 'rgba(255, 240, 224, 0.09)');
+    gr.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = gr;
+    ctx.beginPath();
+    ctx.arc(x, y, rad, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (let i = 0; i < 380; i++) {
+    const px = rnd() * 128;
+    const py = rnd() * 128;
+    ctx.fillStyle = rnd() > 0.5 ? 'rgba(130, 72, 54, 0.06)' : 'rgba(255, 246, 236, 0.07)';
+    ctx.fillRect(px, py, 1.5, 1.5);
+    const bv = Math.floor(118 + rnd() * 20);
+    bctx.fillStyle = `rgb(${bv},${bv},${bv})`;
+    bctx.fillRect(px, py, 1.5, 1.5);
+  }
+
+  const map = new THREE.CanvasTexture(c);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.colorSpace = THREE.SRGBColorSpace;
+  const bumpMap = new THREE.CanvasTexture(bc);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+
+  const pair = { map, bumpMap };
+  skinTexCache.set(skinHex, pair);
+  return pair;
+}
 
 function getClothTexture(hex: number, denim = false): THREE.CanvasTexture {
   const key = `${hex}_${denim ? 1 : 0}`;
@@ -153,7 +214,47 @@ function getFaceTexture(skinHex: number): THREE.CanvasTexture {
   return tex;
 }
 
-/** Builds a detailed articulated 5-fingered hand (used for both 3rd-person and 1st-person hands!). */
+const palmGeoCache = new Map<number, THREE.ExtrudeGeometry>();
+function getPalmGeometry(side: -1 | 1): THREE.ExtrudeGeometry {
+  const hit = palmGeoCache.get(side);
+  if (hit) return hit;
+
+  // Anatomically tapered human palm: narrower wrist -> slanted MCP knuckle ridge (index higher than pinky)
+  const s = new THREE.Shape();
+  s.moveTo(-0.024 * side, -0.008);
+  s.quadraticCurveTo(-0.032 * side, -0.038, -0.031 * side, -0.074);
+  s.quadraticCurveTo(0, -0.083, 0.030 * side, -0.066);
+  s.quadraticCurveTo(0.031 * side, -0.035, 0.023 * side, -0.008);
+  s.quadraticCurveTo(0, -0.003, -0.024 * side, -0.008);
+  const geo = new THREE.ExtrudeGeometry(s, {
+    depth: 0.012,
+    bevelEnabled: true,
+    bevelThickness: 0.0065,
+    bevelSize: 0.0045,
+    bevelSegments: 3,
+  });
+  geo.translate(0, 0, -0.006);
+  palmGeoCache.set(side, geo);
+  return geo;
+}
+
+let cachedForearmGeo: THREE.LatheGeometry | null = null;
+export function getForearmGeometry(): THREE.LatheGeometry {
+  if (cachedForearmGeo) return cachedForearmGeo;
+  // Muscular upper forearm tapering naturally down to slim wrist
+  const pts = [
+    new THREE.Vector2(0.023, -0.21),
+    new THREE.Vector2(0.0245, -0.175),
+    new THREE.Vector2(0.031, -0.115),
+    new THREE.Vector2(0.0375, -0.055),
+    new THREE.Vector2(0.034, -0.012),
+    new THREE.Vector2(0.031, 0.004),
+  ];
+  cachedForearmGeo = new THREE.LatheGeometry(pts, 14);
+  return cachedForearmGeo;
+}
+
+/** Builds an anatomically sculpted 5-fingered hand (used for NPCs, Em Tuyền & 1st-person hands!). */
 export function buildSculptedHand(
   skinMat: THREE.Material,
   nailMat: THREE.Material,
@@ -164,60 +265,111 @@ export function buildSculptedHand(
   const hand = new THREE.Group();
   hand.scale.setScalar(scale);
 
-  // Slim anatomically tapered palm
-  const palm = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.082, 0.024), skinMat);
-  palm.position.set(0, -0.042, 0);
-  if (renderOrder) palm.renderOrder = renderOrder;
-  else palm.castShadow = true;
+  const place = (m: THREE.Object3D, shadow = true) => {
+    if (renderOrder) m.renderOrder = renderOrder;
+    else if (shadow) m.castShadow = true;
+  };
+
+  // Sculpted beveled palm + anatomical oval wrist
+  const palm = new THREE.Mesh(getPalmGeometry(side), skinMat);
+  place(palm);
   hand.add(palm);
 
-  const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.029, 0.024, 10), skinMat);
+  const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.027, 0.022, 12), skinMat);
   wrist.position.y = -0.004;
-  if (renderOrder) wrist.renderOrder = renderOrder;
+  wrist.scale.set(1.14, 1, 0.68);
+  place(wrist, false);
   hand.add(wrist);
 
-  // 4 graduated fingers (index -> pinky) with natural relaxed curl
-  const fingerSpecs: [number, number, number][] = [
-    [-0.024 * side, 0.066, 0.0086], // index
-    [-0.008 * side, 0.074, 0.0088], // middle
-    [0.009 * side, 0.068, 0.0084],  // ring
-    [0.025 * side, 0.054, 0.0074],  // pinky
-  ];
-  fingerSpecs.forEach(([fx, len, rad], idx) => {
-    const fRoot = new THREE.Group();
-    fRoot.position.set(fx, -0.082, 0.002);
-    fRoot.rotation.x = 0.18 + idx * 0.04;
-    fRoot.rotation.z = (idx - 1.5) * -0.025 * side;
+  // Soft padded thenar thumb muscle mound & hypothenar heel of palm
+  const thenar = new THREE.Mesh(new THREE.SphereGeometry(0.021, 10, 8), skinMat);
+  thenar.position.set(-0.021 * side, -0.036, -0.005);
+  thenar.scale.set(0.92, 1.35, 0.72);
+  thenar.rotation.z = -0.25 * side;
+  place(thenar, false);
+  const hypothenar = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 8), skinMat);
+  hypothenar.position.set(0.018 * side, -0.034, -0.005);
+  hypothenar.scale.set(0.85, 1.4, 0.65);
+  place(hypothenar, false);
+  hand.add(thenar, hypothenar);
 
-    const p1 = new THREE.Mesh(new THREE.CapsuleGeometry(rad, len * 0.45, 5, 8), skinMat);
-    p1.position.y = -len * 0.28;
-    if (renderOrder) p1.renderOrder = renderOrder;
+  // 4 graduated 3-phalanx fingers along slanted MCP knuckle arch!
+  const fingerSpecs: [number, number, number, number, number][] = [
+    [-0.023 * side, -0.077, 0.067, 0.0080, 0.14], // index
+    [-0.007 * side, -0.080, 0.074, 0.0083, 0.21], // middle
+    [0.009 * side, -0.076, 0.068, 0.0078, 0.29],  // ring
+    [0.024 * side, -0.068, 0.054, 0.0068, 0.37],  // pinky
+  ];
+  const geoKnuckle = new THREE.SphereGeometry(0.0082, 8, 6);
+  const geoNail = new THREE.SphereGeometry(0.0065, 8, 6);
+
+  fingerSpecs.forEach(([fx, fy, len, rad, curl], idx) => {
+    const knuckle = new THREE.Mesh(geoKnuckle, skinMat);
+    knuckle.position.set(fx, fy + 0.003, 0.002);
+    knuckle.scale.setScalar(rad / 0.008);
+    place(knuckle, false);
+    hand.add(knuckle);
+
+    const fRoot = new THREE.Group();
+    fRoot.position.set(fx, fy, 0.001);
+    fRoot.rotation.x = curl;
+    fRoot.rotation.z = (idx - 1.5) * -0.028 * side;
+
+    const l1 = len * 0.42;
+    const l2 = len * 0.31;
+    const l3 = len * 0.27;
+
+    const p1 = new THREE.Mesh(new THREE.CapsuleGeometry(rad, l1 * 0.65, 5, 8), skinMat);
+    p1.position.y = -l1 * 0.48;
+    place(p1);
     fRoot.add(p1);
 
-    const p2 = new THREE.Mesh(new THREE.CapsuleGeometry(rad * 0.86, len * 0.36, 5, 8), skinMat);
-    p2.position.set(0, -len * 0.68, 0.006);
-    p2.rotation.x = 0.26;
-    if (renderOrder) p2.renderOrder = renderOrder;
-    fRoot.add(p2);
+    const midPivot = new THREE.Group();
+    midPivot.position.set(0, -l1 * 0.96, 0);
+    midPivot.rotation.x = 0.28 + idx * 0.03;
+    const p2 = new THREE.Mesh(new THREE.CapsuleGeometry(rad * 0.87, l2 * 0.62, 5, 8), skinMat);
+    p2.position.y = -l2 * 0.48;
+    place(p2);
+    midPivot.add(p2);
 
-    const nail = new THREE.Mesh(new THREE.BoxGeometry(rad * 1.1, len * 0.18, 0.004), nailMat);
-    nail.position.set(0, -len * 0.86, 0.011);
-    nail.rotation.x = 0.26;
-    if (renderOrder) nail.renderOrder = renderOrder;
-    fRoot.add(nail);
+    const tipPivot = new THREE.Group();
+    tipPivot.position.set(0, -l2 * 0.94, 0);
+    tipPivot.rotation.x = 0.24;
+    const p3 = new THREE.Mesh(new THREE.CapsuleGeometry(rad * 0.74, l3 * 0.56, 5, 8), skinMat);
+    p3.position.y = -l3 * 0.48;
+    place(p3);
 
+    // Smooth oval rounded fingernail nestled into dorsal fingertip pad
+    const nail = new THREE.Mesh(geoNail, nailMat);
+    nail.scale.set(rad / 0.0082, 1.25, 0.32);
+    nail.position.set(0, -l3 * 0.58, rad * 0.66);
+    place(nail, false);
+    tipPivot.add(p3, nail);
+
+    midPivot.add(tipPivot);
+    fRoot.add(midPivot);
     hand.add(fRoot);
   });
 
-  // Opposable thumb on the inner side
+  // Opposable 2-segment thumb angled cleanly outward away from the inner palm edge
   const thumb = new THREE.Group();
-  thumb.position.set(-0.036 * side, -0.028, 0.008);
-  thumb.rotation.z = 0.55 * side;
-  thumb.rotation.x = 0.28;
-  const t1 = new THREE.Mesh(new THREE.CapsuleGeometry(0.0095, 0.036, 5, 8), skinMat);
-  t1.position.y = -0.024;
-  if (renderOrder) t1.renderOrder = renderOrder;
-  thumb.add(t1);
+  thumb.position.set(-0.030 * side, -0.030, -0.004);
+  thumb.rotation.set(0.22, 0.42 * side, -0.48 * side);
+  const t1 = new THREE.Mesh(new THREE.CapsuleGeometry(0.0094, 0.024, 5, 8), skinMat);
+  t1.position.y = -0.017;
+  place(t1);
+  const thumbTip = new THREE.Group();
+  thumbTip.position.set(0, -0.032, 0);
+  thumbTip.rotation.x = 0.26;
+  const t2 = new THREE.Mesh(new THREE.CapsuleGeometry(0.0082, 0.016, 5, 8), skinMat);
+  t2.position.y = -0.013;
+  const thumbNail = new THREE.Mesh(geoNail, nailMat);
+  thumbNail.scale.set(1.12, 1.28, 0.32);
+  thumbNail.position.set(0, -0.016, 0.0068);
+  place(t2);
+  place(thumbNail, false);
+  thumbTip.add(t2, thumbNail);
+  thumb.add(t1, thumbTip);
   hand.add(thumb);
 
   return hand;
@@ -230,9 +382,12 @@ export function buildRealisticHuman(style: HumanStyle): HumanRig {
   group.add(bodyRoot);
 
   const isFemale = style.gender === 'female';
+  const skinTex = getSkinTextures(style.skinColor);
   const skinMat = new THREE.MeshStandardMaterial({
-    color: style.skinColor,
-    roughness: 0.52,
+    map: skinTex.map,
+    bumpMap: skinTex.bumpMap,
+    bumpScale: 0.002,
+    roughness: 0.48,
     metalness: 0.02,
   });
   const faceMat = new THREE.MeshStandardMaterial({
@@ -240,7 +395,7 @@ export function buildRealisticHuman(style: HumanStyle): HumanRig {
     roughness: 0.5,
     metalness: 0.02,
   });
-  const nailMat = new THREE.MeshStandardMaterial({ color: 0xfde0d2, roughness: 0.28 });
+  const nailMat = new THREE.MeshStandardMaterial({ color: 0xfbe3d6, roughness: 0.24, metalness: 0.04 });
   const shirtMat = new THREE.MeshStandardMaterial({ map: getClothTexture(style.shirtColor, false), roughness: 0.78 });
   const pantsMat = new THREE.MeshStandardMaterial({ map: getClothTexture(style.pantsColor, true), roughness: 0.86 });
   const shoeMat = new THREE.MeshStandardMaterial({ color: style.shoeColor, roughness: 0.62 });
@@ -482,9 +637,10 @@ export function buildRealisticHuman(style: HumanStyle): HumanRig {
   const [legL, kneeL] = buildLeg(-hipX);
   const [legR, kneeR] = buildLeg(hipX);
 
-  // --- Articulated 2-Segment Arms (Short or Long Sleeves -> Forearm -> 5-Finger Hand) ---
+  // --- Articulated 2-Segment Arms (Tapered Forearm -> Cuff -> Natural Oriented 5-Finger Hand) ---
   const shoulderX = isFemale ? 0.185 : 0.21;
   const sleeveLowerMat = style.longSleeves ? shirtMat : skinMat;
+  const forearmGeo = getForearmGeometry();
   const buildArm = (x: number, side: -1 | 1): [THREE.Group, THREE.Group] => {
     const shPivot = new THREE.Group();
     shPivot.position.set(x, 1.30, 0.0);
@@ -493,31 +649,41 @@ export function buildRealisticHuman(style: HumanStyle): HumanRig {
     shoulderCap.castShadow = true;
     shPivot.add(shoulderCap);
 
-    const upperSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.045, 0.17, 12), shirtMat);
-    upperSleeve.position.y = -0.085;
+    const upperSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.051, 0.044, 0.165, 14), shirtMat);
+    upperSleeve.position.y = -0.082;
     upperSleeve.castShadow = true;
     shPivot.add(upperSleeve);
 
-    const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.036, 0.10, 12), sleeveLowerMat);
-    upperArm.position.y = -0.19;
+    if (!style.longSleeves) {
+      const sleeveHem = new THREE.Mesh(new THREE.TorusGeometry(0.043, 0.0055, 6, 14), shirtMat);
+      sleeveHem.rotation.x = Math.PI / 2;
+      sleeveHem.position.y = -0.164;
+      shPivot.add(sleeveHem);
+    }
+
+    const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.039, 0.033, 0.105, 12), sleeveLowerMat);
+    upperArm.position.y = -0.188;
     upperArm.castShadow = true;
     shPivot.add(upperArm);
 
     const elbowPivot = new THREE.Group();
     elbowPivot.position.y = -0.235;
-    const elbowJoint = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 8), sleeveLowerMat);
+    const elbowJoint = new THREE.Mesh(new THREE.SphereGeometry(0.033, 10, 8), sleeveLowerMat);
     elbowPivot.add(elbowJoint);
 
-    const forearm = new THREE.Mesh(
-      new THREE.CylinderGeometry(style.longSleeves ? 0.039 : 0.035, style.longSleeves ? 0.033 : 0.027, 0.21, 12),
-      sleeveLowerMat,
+    const forearm = new THREE.Mesh(forearmGeo, sleeveLowerMat);
+    forearm.scale.set(
+      style.longSleeves ? 1.14 : 1.05,
+      1,
+      style.longSleeves ? 1.02 : 0.84,
     );
-    forearm.position.y = -0.105;
     forearm.castShadow = true;
     elbowPivot.add(forearm);
 
-    const hand = buildSculptedHand(skinMat, nailMat, side, 0.85);
-    hand.position.set(0, -0.21, 0);
+    const hand = buildSculptedHand(skinMat, nailMat, side, 0.86);
+    hand.position.set(0, -0.208, 0);
+    // Natural anatomical rest pose: palms face inward toward thighs, thumbs point forward!
+    hand.rotation.set(0, (Math.PI / 2 - 0.16) * side, -0.06 * side);
     elbowPivot.add(hand);
 
     shPivot.add(elbowPivot);
