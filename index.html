@@ -2,7 +2,12 @@
 <html lang="vi">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#171529" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="BT Em Tuyền" />
     <title>Bánh Tráng Nướng Em Tuyền — Phố Đêm Đà Lạt 3D</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -15,6 +20,11 @@
     <div id="app">
       <canvas id="game-canvas" aria-label="Bánh Tráng Nướng Em Tuyền 3D"></canvas>
       <div id="hud-root"></div>
+      <div class="rotate-overlay" aria-hidden="true">
+        <div class="rotate-phone"></div>
+        <div class="rotate-title">Xoay ngang điện thoại để chơi nhé!</div>
+        <div class="rotate-sub">Mẹo: tắt chế độ im lặng để nghe tiếng than xèo xèo</div>
+      </div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

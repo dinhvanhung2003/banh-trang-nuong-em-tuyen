@@ -99,6 +99,8 @@ export class GameEngine {
   private lastSummary: DaySummary | null = null;
   private statusTip = 'Chạm vào chồng Bánh Tráng để đặt lên bếp!';
   private cameraShake = 0;
+  private compactView = false;
+  private readonly isTouch = window.matchMedia('(pointer: coarse)').matches;
 
   private upgrades: UpgradeState = {
     doubleGrill: false,
@@ -127,11 +129,11 @@ export class GameEngine {
       antialias: true,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isTouch ? 1.5 : 2));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = this.isTouch ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 
     this.scene = new THREE.Scene();
@@ -141,6 +143,9 @@ export class GameEngine {
 
     this.glowTex = createGlowSprite();
     this.env = buildEnvironment(this.scene);
+    if (this.isTouch) {
+      this.env.sunLight.shadow.mapSize.set(1024, 1024);
+    }
     this.props = buildCounterProps();
     this.scene.add(this.props.group);
 
@@ -170,6 +175,9 @@ export class GameEngine {
 
     this.handleResize();
     window.addEventListener('resize', this.handleResize);
+    window.visualViewport?.addEventListener('resize', this.handleResize);
+    window.addEventListener('orientationchange', this.handleOrientation);
+    document.addEventListener('visibilitychange', this.handleVisibility);
     window.addEventListener('keydown', this.handleKeyDown);
     canvas.addEventListener('pointerdown', this.handlePointerDown);
     window.addEventListener('pointermove', this.handlePointerMove);
@@ -187,6 +195,7 @@ export class GameEngine {
   }
 
   public startGame(mode: GameMode, resetProgress = true): void {
+    this.tryLandscapeFullscreen();
     sound.unlock();
     sound.playClick();
     this.mode = mode;
@@ -382,6 +391,9 @@ export class GameEngine {
   public dispose(): void {
     cancelAnimationFrame(this.rafId);
     window.removeEventListener('resize', this.handleResize);
+    window.visualViewport?.removeEventListener('resize', this.handleResize);
+    window.removeEventListener('orientationchange', this.handleOrientation);
+    document.removeEventListener('visibilitychange', this.handleVisibility);
     window.removeEventListener('keydown', this.handleKeyDown);
     this.canvas.removeEventListener('pointerdown', this.handlePointerDown);
     window.removeEventListener('pointermove', this.handlePointerMove);
@@ -675,16 +687,40 @@ export class GameEngine {
     sound.playCustomerBell();
   }
 
+  private tryLandscapeFullscreen(): void {
+    if (!this.isTouch) return;
+    try {
+      const p = document.documentElement.requestFullscreen?.({ navigationUI: 'hide' });
+      p?.then(() => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape'))
+        .catch(() => {});
+    } catch { /* iPhone không hỗ trợ */ }
+  }
+
+  private handleOrientation = (): void => {
+    window.setTimeout(this.handleResize, 250);
+  };
+
+  private handleVisibility = (): void => {
+    if (document.hidden && this.phase === 'playing') {
+      this.togglePause();
+    }
+  };
+
   private handleResize = (): void => {
-    const parent = this.canvas.parentElement;
-    const w = parent?.clientWidth || window.innerWidth;
-    const h = parent?.clientHeight || window.innerHeight;
+    const w = this.canvas.clientWidth || window.innerWidth;
+    const h = this.canvas.clientHeight || window.innerHeight;
     this.renderer.setSize(w, h, false);
     const aspect = w / Math.max(1, h);
+    this.compactView = h < 520;
     this.camera.aspect = aspect;
-    // Automatically widen vertical FOV on narrower windows so the whole cart counter stays visible!
-    this.camera.fov = aspect < 1.35 ? 58 : aspect < 1.55 ? 52 : 46;
+    // Automatically widen vertical FOV on narrower or short phone landscape windows!
+    this.camera.fov = aspect < 1.35 ? 58 : aspect < 1.55 ? 52 : this.compactView ? 50 : 46;
     this.camera.updateProjectionMatrix();
+
+    const portraitBlocked = window.matchMedia('(orientation: portrait) and (pointer: coarse) and (max-width: 600px)').matches;
+    if (portraitBlocked && this.phase === 'playing') {
+      this.togglePause();
+    }
   };
 
   private handleKeyDown = (e: KeyboardEvent): void => {
@@ -721,8 +757,10 @@ export class GameEngine {
     const rect = this.canvas.getBoundingClientRect();
     this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-    this.mouseParallaxX = this.pointer.x;
-    this.mouseParallaxY = this.pointer.y;
+    if (e.pointerType === 'mouse') {
+      this.mouseParallaxX = this.pointer.x;
+      this.mouseParallaxY = this.pointer.y;
+    }
   }
 
   private getInteractiveObjects(): THREE.Object3D[] {
@@ -891,13 +929,16 @@ export class GameEngine {
 
       const aspect = this.camera.aspect || 1.77;
       const pullBack = aspect < 1.35 ? 0.55 : aspect < 1.55 ? 0.28 : 0.0;
+      const camY = this.compactView ? 2.24 : 2.12;
+      const camZ = this.compactView ? 3.0 : 3.26 + pullBack;
+      const lookY = this.compactView ? 1.12 : 1.24;
       const targetPos = new THREE.Vector3(
         this.mouseParallaxX * 0.16 + shakeX,
-        2.12 + this.mouseParallaxY * 0.05 + shakeY,
-        3.26 + pullBack,
+        camY + this.mouseParallaxY * 0.05 + shakeY,
+        camZ,
       );
       this.camera.position.lerp(targetPos, Math.min(1, dt * 6));
-      this.camera.lookAt(this.mouseParallaxX * 0.05, 1.24, -0.36);
+      this.camera.lookAt(this.mouseParallaxX * 0.05, lookY, -0.36);
     }
 
     const dayProgress =

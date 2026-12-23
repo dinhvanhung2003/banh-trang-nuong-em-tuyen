@@ -10,6 +10,7 @@ export class HudOverlay {
   private readonly floatsLayer: HTMLDivElement;
   private readonly topLayer: HTMLDivElement;
   private readonly dockLayer: HTMLDivElement;
+  private readonly actionLayer: HTMLDivElement;
   private readonly overlayLayer: HTMLDivElement;
   private readonly tipEl: HTMLDivElement;
 
@@ -28,6 +29,7 @@ export class HudOverlay {
     this.topLayer = el('div');
     this.tipEl = el('div', 'tip-toast');
     this.dockLayer = el('div', 'bottom-dock');
+    this.actionLayer = el('div', 'action-dock');
     this.overlayLayer = el('div');
 
     this.dockLayer.append(this.tipEl);
@@ -36,6 +38,7 @@ export class HudOverlay {
       this.floatsLayer,
       this.topLayer,
       this.dockLayer,
+      this.actionLayer,
       this.overlayLayer,
     );
   }
@@ -59,6 +62,7 @@ export class HudOverlay {
       this.topLayer.innerHTML = '';
       this.tipEl.style.display = 'none';
       this.dockLayer.innerHTML = '';
+      this.actionLayer.innerHTML = '';
       this.bubblesLayer.innerHTML = '';
       this.lastTopKey = '';
       this.lastDockKey = '';
@@ -271,37 +275,41 @@ export class HudOverlay {
           </button>
           <div class="dock-divider"></div>
           ${ingButtons}
-          <div class="dock-divider"></div>
-          <button class="action-btn fan ${snap.fanActive ? 'boosting' : ''}" id="act-fan" title="Quạt than hồng (F)">
-            ${UI_ICONS.fan}
-            <span>Quạt</span>
-          </button>
-          <button class="action-btn rotate" id="act-rotate" title="Xoay đều bánh (R)">
-            ${UI_ICONS.rotate}
-            <span>Xoay</span>
-          </button>
-          <button class="action-btn serve" id="act-serve" title="Gấp đôi & Giao khách (Space)">
-            ${UI_ICONS.serve}
-            <span>Gấp &amp; Giao</span>
-          </button>
-          <button class="action-btn trash" id="act-trash" title="Bỏ bánh hỏng (Backspace)">
-            ${UI_ICONS.trash}
-          </button>
         </div>
       `;
       this.dockLayer.prepend(this.tipEl);
+
+      this.actionLayer.innerHTML = `
+        <button class="action-btn trash" id="act-trash" title="Bỏ bánh hỏng (Backspace)">
+          ${UI_ICONS.trash}
+          <span>Bỏ</span>
+        </button>
+        <button class="action-btn rotate" id="act-rotate" title="Xoay đều bánh (R)">
+          ${UI_ICONS.rotate}
+          <span>Xoay</span>
+        </button>
+        <button class="action-btn fan ${snap.fanActive ? 'boosting' : ''}" id="act-fan" title="Quạt than hồng (F)">
+          ${UI_ICONS.fan}
+          <span>Quạt</span>
+        </button>
+        <button class="action-btn serve" id="act-serve" title="Gấp đôi & Giao khách (Space)">
+          ${UI_ICONS.serve}
+          <span>Gấp &amp; Giao</span>
+        </button>
+      `;
 
       this.dockLayer.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((btn) => {
         btn.addEventListener('click', () => {
           this.engine.selectTool(btn.dataset.tool as never);
         });
       });
-      this.dockLayer.querySelector('#act-fan')?.addEventListener('click', () => this.engine.triggerFan());
-      this.dockLayer.querySelector('#act-rotate')?.addEventListener('click', () => this.engine.rotateSelectedGrill());
-      this.dockLayer.querySelector('#act-serve')?.addEventListener('click', () => this.engine.serveSelectedGrill());
-      this.dockLayer.querySelector('#act-trash')?.addEventListener('click', () => this.engine.trashSelectedGrill());
+      this.actionLayer.querySelector('#act-fan')?.addEventListener('click', () => this.engine.triggerFan());
+      this.actionLayer.querySelector('#act-rotate')?.addEventListener('click', () => this.engine.rotateSelectedGrill());
+      this.actionLayer.querySelector('#act-serve')?.addEventListener('click', () => this.engine.serveSelectedGrill());
+      this.actionLayer.querySelector('#act-trash')?.addEventListener('click', () => this.engine.trashSelectedGrill());
     } else if (snap.phase !== 'playing') {
       this.dockLayer.innerHTML = '';
+      this.actionLayer.innerHTML = '';
       this.dockLayer.appendChild(this.tipEl);
       this.lastDockKey = '';
     }

@@ -1,4 +1,5 @@
 import './styles.css';
+import { sound } from './game/audio';
 import { GameEngine } from './game/engine';
 import { HudOverlay } from './ui/hud';
 
@@ -20,6 +21,11 @@ const engine = new GameEngine(
   },
 );
 hud = new HudOverlay(hudRoot, engine);
+
+// Keep Web Audio unlocked across user gestures on iOS/Chrome mobile
+['touchend', 'click', 'keydown'].forEach((evt) => {
+  window.addEventListener(evt, () => sound.unlock(), { passive: true });
+});
 
 // Clean up cleanly on HMR / unload
 if (import.meta.hot) {
