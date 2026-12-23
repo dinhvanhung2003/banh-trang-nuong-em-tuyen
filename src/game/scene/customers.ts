@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import type { IngredientId } from '../types';
-import { buildRealisticHuman } from './human';
+import { buildRealisticHuman, type HumanAgeGroup, type HumanStyle } from './human';
 
 export type CustomerState = 'walking_in' | 'waiting' | 'happy' | 'angry' | 'leaving';
+export type CustomerVehicleType = 'none' | 'scooter' | 'bicycle';
 export type CustomerWaitAction =
   | 'idle'
   | 'look_grill'
@@ -22,6 +23,8 @@ export interface CustomerEntity {
   maxPatience: number;
   price: number;
   isVip: boolean;
+  vehicleType: CustomerVehicleType;
+  fromLeft: boolean;
   state: CustomerState;
   stateTimer: number;
   reactionText: string;
@@ -32,7 +35,9 @@ export interface CustomerEntity {
   greetWaveTimer: number;
   angryLeave: boolean;
   heldBag: THREE.Group;
+  bagInVehicle: THREE.Group | null;
   group: THREE.Group;
+  bodyRoot: THREE.Group;
   headGroup: THREE.Group;
   armL: THREE.Group;
   armR: THREE.Group;
@@ -44,6 +49,9 @@ export interface CustomerEntity {
   kneeR: THREE.Group;
   eyeL: THREE.Group;
   eyeR: THREE.Group;
+  wheelF: THREE.Object3D | null;
+  wheelR: THREE.Object3D | null;
+  pedalGroup: THREE.Object3D | null;
   targetX: number;
   targetZ: number;
   walkPhase: number;
@@ -52,58 +60,165 @@ export interface CustomerEntity {
 }
 
 const SKIN_TONES = [0xf7d2b5, 0xf0c29e, 0xe8b48e, 0xfbe0c7];
-const COAT_COLORS = [
-  0xc84b4b, // red wool sweater
-  0x3b6e8c, // Đà Lạt navy cardigan
-  0xd98f3b, // mustard knitwear
-  0x48826b, // pine green jacket
-  0x8b5a8e, // plum lavender sweater
-  0xe3a8b8, // dusty pink coat
-  0x5f6b7a, // slate hoodie
-  0xf2e4cc, // cream jacket
-];
-const PANTS_COLORS = [0x2a3140, 0x3b3532, 0x1f2d3d, 0x4a433d];
-const SHOE_COLORS = [0x2b2929, 0x5c3c28, 0xe8dfd1, 0x3a4d66];
+const YOUTH_SHIRTS = [0xffffff, 0xc84b4b, 0x3b6e8c, 0xd98f3b, 0x48826b, 0x8b5a8e, 0xe3a8b8, 0x5f6b7a, 0x2563eb];
+const ELDER_SHIRTS = [0xd8ccb8, 0x6b705c, 0x7f5539, 0x5c6b73, 0xa98467, 0x4a5568];
+const SUN_JACKET_COLORS = [0x89c2d9, 0xf4a2b8, 0x8ecae6, 0x95d5b2, 0xadb5bd];
+const PANTS_COLORS = [0x2a3140, 0x3b3532, 0x1f2d3d, 0x4a433d, 0x3d5a80];
+const SKIRT_COLORS = [0x1e293b, 0x7f1d1d, 0x9d7a54, 0x365314, 0x581c87];
+const SHOE_COLORS = [0x2b2929, 0x5c3c28, 0xe8dfd1, 0x3a4d66, 0xb91c1c];
 const HAIR_COLORS = [0x1c1716, 0x2b1e19, 0x3b261b, 0x151418];
+const ELDER_HAIR = [0xd1d5db, 0x9ca3af, 0x4b5563];
 const SCARF_COLORS = [0xe85d5d, 0xf2c14e, 0x74b9ff, 0xfff3d6, 0x52b788];
+const VEHICLE_COLORS = [0x9e2b22, 0x1c4e80, 0x2d6a4f, 0xd97706, 0x4b5563, 0xe5e7eb, 0x0f766e];
 
-export function createCustomerEntity(
+function detectAgeGroup(name: string): HumanAgeGroup {
+  if (name.startsWith('Bé')) return 'kid';
+  if (name.startsWith('Ông') || name.startsWith('Bà') || name.startsWith('Bác') || name.startsWith('Cô') || name.startsWith('Chú')) {
+    return 'elder';
+  }
+  if (name.startsWith('Bạn') || name.startsWith('Em')) return 'teen';
+  return 'adult';
+}
+
+function detectFemale(name: string): boolean {
+  return (
+    name.startsWith('Chị') ||
+    name.startsWith('Cô') ||
+    name.startsWith('Bà') ||
+    name.includes('Linh') ||
+    name.includes('Vy') ||
+    name.includes('Nhi') ||
+    name.includes('My') ||
+    name.includes('Na') ||
+    name.includes('Sóc')
+  );
+}
+
+function buildHumanStyle(
   id: number,
-  slotIndex: number,
   name: string,
-  required: IngredientId[],
-  price: number,
-  maxPatience: number,
   isVip: boolean,
-): CustomerEntity {
-  // Spawn closer along the cobblestone lane so customers arrive briskly!
-  const targetX = (slotIndex - 1) * 1.05;
-  const targetZ = -1.68 - (slotIndex % 2) * 0.12;
-  const fromLeft = id % 2 === 0;
+  vehicle: CustomerVehicleType,
+): HumanStyle {
+  const ageGroup = detectAgeGroup(name);
+  const isFemale = detectFemale(name);
+  const isShipper = name.includes('Shipper');
+  const s1 = (id * 7 + name.length * 3) % 12;
+  const scarfColor = SCARF_COLORS[id % SCARF_COLORS.length];
+  const onScooter = vehicle === 'scooter';
 
-  const isFemale = name.startsWith('Chị') || name.startsWith('Cô') || name.includes('Linh') || name.includes('Vy') || name.includes('Nhi');
-  const styleIdx = id % 4;
-  const scarfColor = SCARF_COLORS[(id * 7) % SCARF_COLORS.length];
+  if (ageGroup === 'kid') {
+    return {
+      gender: isFemale ? 'female' : 'male',
+      ageGroup,
+      skinColor: SKIN_TONES[id % SKIN_TONES.length],
+      shirtColor: s1 % 2 === 0 ? 0xf8fafc : YOUTH_SHIRTS[(id * 3) % YOUTH_SHIRTS.length],
+      pantsColor: s1 % 2 === 0 ? 0x1e3a8a : PANTS_COLORS[id % PANTS_COLORS.length],
+      skirtColor: 0x1e293b,
+      bottom: isFemale ? 'skirt' : 'shorts',
+      redScarf: s1 % 2 === 0,
+      backpackColor: s1 % 2 === 0 ? 0xe11d48 : 0x2563eb,
+      shoeColor: SHOE_COLORS[id % SHOE_COLORS.length],
+      sandals: s1 % 3 === 1,
+      hairColor: HAIR_COLORS[id % HAIR_COLORS.length],
+      hairStyle: isFemale ? (s1 % 2 === 0 ? 'pigtails' : 'bob') : s1 % 2 === 0 ? 'spiky' : 'short',
+      hat: isVip ? 'vip' : s1 % 3 === 0 ? 'cap' : 'none',
+      hatColor: 0xdc2626,
+      glasses: s1 === 5,
+      heightScale: 0.80 + (id % 3) * 0.02,
+    };
+  }
 
-  const rig = buildRealisticHuman({
+  if (ageGroup === 'elder') {
+    return {
+      gender: isFemale ? 'female' : 'male',
+      ageGroup,
+      skinColor: SKIN_TONES[(id + 1) % SKIN_TONES.length],
+      shirtColor: isVip ? 0xf2b749 : ELDER_SHIRTS[(id * 5) % ELDER_SHIRTS.length],
+      pantsColor: 0x22252a,
+      longSleeves: s1 % 2 === 0,
+      bottom: 'pants',
+      shoeColor: 0x3b2f2f,
+      sandals: true,
+      hairColor: ELDER_HAIR[id % ELDER_HAIR.length],
+      hairStyle: isFemale ? (s1 % 2 === 0 ? 'bun' : 'bob') : 'short',
+      moustache: !isFemale && (name.startsWith('Ông') || name.startsWith('Bác') || s1 % 2 === 0),
+      hat: isVip ? 'vip' : onScooter ? 'helmet' : isFemale ? (s1 % 2 === 0 ? 'nonla' : 'none') : s1 % 2 === 0 ? 'cap' : 'none',
+      hatColor: isFemale ? 0x9ca3af : 0x475569,
+      glasses: s1 % 2 === 0,
+      scarfColor: s1 % 3 === 0 ? scarfColor : undefined,
+      heightScale: isFemale ? 0.91 : 0.96,
+    };
+  }
+
+  if (isShipper) {
+    const grabGreen = s1 % 2 === 0 ? 0x00b14f : 0xf97316;
+    return {
+      gender: 'male',
+      ageGroup: 'adult',
+      skinColor: SKIN_TONES[id % SKIN_TONES.length],
+      shirtColor: grabGreen,
+      pantsColor: 0x1e293b,
+      longSleeves: true,
+      backpackColor: grabGreen,
+      shoeColor: 0x1f2937,
+      hairColor: 0x151418,
+      hairStyle: 'short',
+      hat: 'helmet',
+      hatColor: grabGreen,
+      glasses: s1 % 3 === 0,
+      heightScale: 1.02,
+    };
+  }
+
+  // Teens & Adults: wide variety of outfits (hoodies, sun-jackets, dresses/skirts, tees, crossbody/backpacks)
+  const useSunJacket = onScooter && isFemale;
+  const useSkirt = isFemale && vehicle !== 'scooter' && s1 % 3 === 0;
+  const useShorts = !isFemale && vehicle !== 'scooter' && ageGroup === 'teen' && s1 % 3 === 1;
+  const longSleeves = useSunJacket || (s1 % 2 === 0 && ageGroup === 'adult');
+
+  const femaleHair: HumanStyle['hairStyle'][] = ['long', 'ponytail', 'bob', 'bun'];
+  const maleHair: HumanStyle['hairStyle'][] = ['short', 'spiky'];
+
+  return {
     gender: isFemale ? 'female' : 'male',
+    ageGroup,
     skinColor: SKIN_TONES[id % SKIN_TONES.length],
-    shirtColor: isVip ? 0xf2b749 : COAT_COLORS[(id * 3) % COAT_COLORS.length],
+    shirtColor: isVip
+      ? 0xf2b749
+      : useSunJacket
+        ? SUN_JACKET_COLORS[id % SUN_JACKET_COLORS.length]
+        : YOUTH_SHIRTS[(id * 3) % YOUTH_SHIRTS.length],
     pantsColor: PANTS_COLORS[id % PANTS_COLORS.length],
+    skirtColor: SKIRT_COLORS[id % SKIRT_COLORS.length],
+    bottom: useSkirt ? 'skirt' : useShorts ? 'shorts' : 'pants',
+    longSleeves,
     shoeColor: SHOE_COLORS[id % SHOE_COLORS.length],
+    sandals: s1 % 4 === 2,
     hairColor: HAIR_COLORS[(id * 5) % HAIR_COLORS.length],
-    hairStyle: isFemale ? (styleIdx === 0 ? 'ponytail' : styleIdx === 2 ? 'bun' : 'bob') : 'short',
-    scarfColor,
-    hat: isVip ? 'vip' : styleIdx === 0 ? 'nonla' : styleIdx === 1 ? 'beanie' : 'none',
-    hatColor: scarfColor,
-    glasses: styleIdx === 2,
-    heightScale: name.startsWith('Bé') ? 0.88 : isFemale ? 0.96 : 1.03,
-  });
+    hairStyle: isFemale ? femaleHair[id % femaleHair.length] : maleHair[id % maleHair.length],
+    scarfColor: !longSleeves && s1 % 5 === 0 ? scarfColor : undefined,
+    backpackColor: ageGroup === 'teen' && s1 % 2 === 0 ? 0x334155 : undefined,
+    crossbodyColor: isFemale && s1 % 3 === 1 ? 0x7c2d12 : undefined,
+    hat: isVip
+      ? 'vip'
+      : onScooter
+        ? 'helmet'
+        : s1 % 4 === 0
+          ? isFemale
+            ? 'nonla'
+            : 'cap'
+          : s1 % 4 === 1
+            ? 'beanie'
+            : 'none',
+    hatColor: onScooter ? SUN_JACKET_COLORS[(id + 1) % SUN_JACKET_COLORS.length] : scarfColor,
+    glasses: s1 % 4 === 2,
+    heightScale: ageGroup === 'teen' ? (isFemale ? 0.94 : 0.99) : isFemale ? 0.96 : 1.04,
+  };
+}
 
-  rig.group.position.set(fromLeft ? -6.8 : 6.8, 0, targetZ - 0.1);
-
-  // Cute craft paper snack bag held in customer's right hand once served!
-  const heldBag = new THREE.Group();
+function makeBagMesh(): THREE.Group {
+  const g = new THREE.Group();
   const bagBody = new THREE.Mesh(
     new THREE.BoxGeometry(0.16, 0.20, 0.08),
     new THREE.MeshStandardMaterial({ color: 0xd9b382, roughness: 0.82 }),
@@ -119,11 +234,195 @@ export function createCustomerEntity(
     new THREE.MeshBasicMaterial({ color: 0xb83227 }),
   );
   bagStamp.position.z = 0.042;
-  heldBag.add(bagBody, bagCrest, bagStamp);
+  g.add(bagBody, bagCrest, bagStamp);
+  return g;
+}
+
+function buildCustomerVehicle(
+  type: Exclude<CustomerVehicleType, 'none'>,
+  paintHex: number,
+): {
+  group: THREE.Group;
+  wheelF: THREE.Object3D;
+  wheelR: THREE.Object3D;
+  pedalGroup: THREE.Object3D | null;
+  bagAnchor: THREE.Group;
+} {
+  const vg = new THREE.Group();
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x1e2024, roughness: 0.88 });
+  const paintMat = new THREE.MeshStandardMaterial({ color: paintHex, roughness: 0.34, metalness: 0.3 });
+  const inoxMat = new THREE.MeshStandardMaterial({ color: 0xd0d5dd, roughness: 0.28, metalness: 0.82 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x222327, roughness: 0.72 });
+  const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff3bf });
+  const tailMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+
+  if (type === 'scooter') {
+    const makeWheel = (z: number) => {
+      const w = new THREE.Group();
+      w.position.set(0, 0.24, z);
+      const tire = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.055, 8, 18), tireMat);
+      tire.rotation.y = Math.PI / 2;
+      tire.castShadow = true;
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.07, 12), inoxMat);
+      hub.rotation.z = Math.PI / 2;
+      w.add(tire, hub);
+      vg.add(w);
+      return w;
+    };
+    const wheelF = makeWheel(0.50);
+    const wheelR = makeWheel(-0.50);
+
+    // Step-through chassis + saddle + front apron
+    const floorboard = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 0.56), darkMat);
+    floorboard.position.set(0, 0.27, 0.02);
+    const rearBody = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.26, 0.55), paintMat);
+    rearBody.position.set(0, 0.48, -0.34);
+    rearBody.castShadow = true;
+    const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.10, 0.60), darkMat);
+    saddle.position.set(0, 0.65, -0.22);
+    saddle.castShadow = true;
+    const frontApron = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.58, 0.18), paintMat);
+    frontApron.position.set(0, 0.66, 0.36);
+    frontApron.rotation.x = -0.22;
+    frontApron.castShadow = true;
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.05, 0.06), inoxMat);
+    handle.position.set(0, 0.96, 0.28);
+    const headlight = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, 0.04), lampMat);
+    headlight.position.set(0, 0.88, 0.42);
+    const taillight = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.07, 0.04), tailMat);
+    taillight.position.set(0, 0.56, -0.62);
+    const muffler = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.042, 0.52, 10), inoxMat);
+    muffler.rotation.x = Math.PI / 2;
+    muffler.position.set(0.17, 0.24, -0.40);
+    vg.add(floorboard, rearBody, saddle, frontApron, handle, headlight, taillight, muffler);
+
+    const bagAnchor = new THREE.Group();
+    bagAnchor.position.set(0, 0.64, 0.25);
+    bagAnchor.visible = false;
+    bagAnchor.add(makeBagMesh());
+    vg.add(bagAnchor);
+
+    return { group: vg, wheelF, wheelR, pedalGroup: null, bagAnchor };
+  }
+
+  // Classic Bicycle with wire front basket
+  const makeBikeWheel = (z: number) => {
+    const w = new THREE.Group();
+    w.position.set(0, 0.27, z);
+    const tire = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.025, 8, 22), tireMat);
+    tire.rotation.y = Math.PI / 2;
+    tire.castShadow = true;
+    w.add(tire);
+    for (let s = 0; s < 4; s++) {
+      const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.46, 5), inoxMat);
+      spoke.rotation.x = (s / 4) * Math.PI;
+      w.add(spoke);
+    }
+    vg.add(w);
+    return w;
+  };
+  const wheelF = makeBikeWheel(0.52);
+  const wheelR = makeBikeWheel(-0.52);
+
+  const downTube = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.58, 8), paintMat);
+  downTube.position.set(0, 0.46, 0.14);
+  downTube.rotation.x = -0.82;
+  const seatTube = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.52, 8), paintMat);
+  seatTube.position.set(0, 0.50, -0.14);
+  seatTube.rotation.x = -0.22;
+  const rearStay = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.46, 8), paintMat);
+  rearStay.position.set(0, 0.36, -0.34);
+  rearStay.rotation.x = 1.1;
+  const fork = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.016, 0.68, 8), paintMat);
+  fork.position.set(0, 0.56, 0.42);
+  fork.rotation.x = -0.24;
+  const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, 0.24), new THREE.MeshStandardMaterial({ color: 0x6b3e1c, roughness: 0.7 }));
+  saddle.position.set(0, 0.75, -0.18);
+  const handle = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.032, 0.04), inoxMat);
+  handle.position.set(0, 0.92, 0.32);
+  // Front wire basket for student/commuter bicycle
+  const basketMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.55, wireframe: false });
+  const basket = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.19, 0.20), basketMat);
+  basket.position.set(0, 0.76, 0.47);
+  basket.castShadow = true;
+  vg.add(downTube, seatTube, rearStay, fork, saddle, handle, basket);
+
+  const pedalGroup = new THREE.Group();
+  pedalGroup.position.set(0, 0.28, -0.06);
+  const crank = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.025, 0.025), inoxMat);
+  pedalGroup.add(crank);
+  vg.add(pedalGroup);
+
+  const bagAnchor = new THREE.Group();
+  bagAnchor.position.set(0, 0.87, 0.47);
+  bagAnchor.scale.setScalar(0.95);
+  bagAnchor.visible = false;
+  bagAnchor.add(makeBagMesh());
+  vg.add(bagAnchor);
+
+  return { group: vg, wheelF, wheelR, pedalGroup, bagAnchor };
+}
+
+export function createCustomerEntity(
+  id: number,
+  slotIndex: number,
+  name: string,
+  required: IngredientId[],
+  price: number,
+  maxPatience: number,
+  isVip: boolean,
+  allowVehicle = true,
+): CustomerEntity {
+  const fromLeft = id % 2 === 0;
+  const ageGroup = detectAgeGroup(name);
+  const isShipper = name.includes('Shipper');
+
+  // ~42% of customers (and 100% of Shippers) ride a motorbike or bicycle up to buy!
+  let vehicleType: CustomerVehicleType = 'none';
+  if (allowVehicle) {
+    if (isShipper) vehicleType = 'scooter';
+    else if (ageGroup === 'kid') vehicleType = id % 3 === 0 ? 'bicycle' : 'none';
+    else if (id % 5 === 1 || id % 5 === 3) vehicleType = 'scooter';
+    else if (id % 5 === 4) vehicleType = 'bicycle';
+  }
+
+  const style = buildHumanStyle(id, name, isVip, vehicleType);
+  const rig = buildRealisticHuman(style);
+
+  const heldBag = makeBagMesh();
   heldBag.position.set(0.01, -0.27, 0.05);
   heldBag.rotation.set(0.25, -0.2, 0.1);
   heldBag.visible = false;
   rig.elbowR.add(heldBag);
+
+  let targetX = (slotIndex - 1) * 1.05;
+  let targetZ = -1.68 - (slotIndex % 2) * 0.12;
+  let wheelF: THREE.Object3D | null = null;
+  let wheelR: THREE.Object3D | null = null;
+  let pedalGroup: THREE.Object3D | null = null;
+  let bagInVehicle: THREE.Group | null = null;
+
+  if (vehicleType !== 'none') {
+    const bikeColor = isShipper
+      ? (style.hatColor ?? 0x00b14f)
+      : VEHICLE_COLORS[(id * 3) % VEHICLE_COLORS.length];
+    const veh = buildCustomerVehicle(vehicleType, bikeColor);
+    rig.group.add(veh.group);
+    wheelF = veh.wheelF;
+    wheelR = veh.wheelR;
+    pedalGroup = veh.pedalGroup;
+    bagInVehicle = veh.bagAnchor;
+
+    // Seat character comfortably on saddle (accounts for child/elder heightScale!)
+    rig.bodyRoot.position.set(0, vehicleType === 'bicycle' ? -0.10 : -0.14, -0.16);
+    rig.group.rotation.y = fromLeft ? Math.PI / 2 : -Math.PI / 2;
+
+    targetX = (slotIndex - 1) * 1.62;
+    targetZ = slotIndex % 2 === 0 ? -2.72 : -3.22;
+    rig.group.position.set(fromLeft ? -11.5 : 11.5, 0, targetZ);
+  } else {
+    rig.group.position.set(fromLeft ? -6.8 : 6.8, 0, targetZ - 0.1);
+  }
 
   return {
     id,
@@ -135,6 +434,8 @@ export function createCustomerEntity(
     maxPatience,
     price,
     isVip,
+    vehicleType,
+    fromLeft,
     state: 'walking_in',
     stateTimer: 0,
     reactionText: '',
@@ -145,7 +446,9 @@ export function createCustomerEntity(
     greetWaveTimer: 0,
     angryLeave: false,
     heldBag,
+    bagInVehicle,
     group: rig.group,
+    bodyRoot: rig.bodyRoot,
     headGroup: rig.head,
     armL: rig.armL,
     armR: rig.armR,
@@ -157,6 +460,9 @@ export function createCustomerEntity(
     kneeR: rig.kneeR,
     eyeL: rig.eyeL,
     eyeR: rig.eyeR,
+    wheelF,
+    wheelR,
+    pedalGroup,
     targetX,
     targetZ,
     walkPhase: Math.random() * Math.PI * 2,

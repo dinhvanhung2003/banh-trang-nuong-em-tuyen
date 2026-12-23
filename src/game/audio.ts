@@ -653,6 +653,46 @@ class SoundEngine {
     }
   }
 
+  public playBikeBell(): void {
+    if (!this.ctx || !this.sfxGain) return;
+    const t = this.ctx.currentTime;
+    [0, 0.14].forEach((off) => {
+      if (!this.ctx || !this.sfxGain) return;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(2150, t + off);
+      g.gain.setValueAtTime(0.001, t + off);
+      g.gain.linearRampToValueAtTime(0.08, t + off + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0008, t + off + 0.35);
+      osc.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(t + off);
+      osc.stop(t + off + 0.37);
+    });
+  }
+
+  public playScooterHonk(): void {
+    if (!this.ctx || !this.sfxGain) return;
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const lp = this.ctx.createBiquadFilter();
+    const g = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(415, t);
+    lp.type = 'lowpass';
+    lp.frequency.value = 1400;
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.075, t + 0.012);
+    g.gain.setValueAtTime(0.075, t + 0.085);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + 0.14);
+    osc.connect(lp);
+    lp.connect(g);
+    g.connect(this.sfxGain);
+    osc.start(t);
+    osc.stop(t + 0.15);
+  }
+
   public dispose(): void {
     if (this.musicTimer !== null) {
       clearInterval(this.musicTimer);

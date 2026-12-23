@@ -153,18 +153,26 @@ export const BASE_PRICE = 15000;
 export const DAY_DURATION_SEC = 105; // 17:30 -> 21:30 cozy evening shift
 
 export const CUSTOMER_NAMES = [
-  'Bạn Linh',
-  'Anh Minh',
-  'Chị Thảo',
   'Bé Bo',
+  'Bé Sóc',
+  'Bé Na',
+  'Bạn Linh',
   'Bạn Khang',
-  'Cô Lan',
-  'Chú Hùng',
   'Bạn Vy',
   'Bạn Nhi',
+  'Em My',
+  'Bạn Huy',
+  'Anh Minh',
+  'Chị Thảo',
   'Anh Tuấn',
   'Chị Mai',
-  'Bé Sóc',
+  'Anh Tài (Shipper)',
+  'Chị Hương',
+  'Cô Lan',
+  'Chú Hùng',
+  'Ông Tư',
+  'Bà Bảy',
+  'Bác Năm',
 ];
 
 export const ARRIVING_GREETINGS = [
@@ -176,6 +184,14 @@ export const ARRIVING_GREETINGS = [
   'Mới ghé Phở Anh Hai xong qua tráng miệng nè!',
   'Em ơi làm giúp phần nóng hổi nha!',
   'Nghe đồn bánh tráng em Tuyền đỉnh nhất xóm!',
+];
+
+export const RIDER_ARRIVING_GREETINGS = [
+  'Tấp xe vô lề cho một cái mang đi em ơi!',
+  'Đang chạy ngoài đường nghe thơm quá quay xe mua liền!',
+  'Đạp xe hóng gió chiều ghé làm cái bánh tráng nha em!',
+  'Gói kỹ giùm để treo xe chạy về kẻo nguội nha em Tuyền!',
+  'Cho đặt phần ăn vặt rồi chạy tiếp cuốc hàng nè!',
 ];
 
 export const WAITING_CHATTER = [

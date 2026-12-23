@@ -1,16 +1,29 @@
 import * as THREE from 'three';
 
+export type HumanAgeGroup = 'kid' | 'teen' | 'adult' | 'elder';
+export type HumanBottom = 'pants' | 'shorts' | 'skirt';
+
 export interface HumanStyle {
   gender: 'female' | 'male';
+  ageGroup?: HumanAgeGroup;
   skinColor: number;
   shirtColor: number;
   pantsColor: number;
   shoeColor: number;
   hairColor: number;
-  hairStyle: 'ponytail' | 'bob' | 'short' | 'bun';
+  hairStyle: 'ponytail' | 'bob' | 'short' | 'bun' | 'long' | 'spiky' | 'pigtails';
+  longSleeves?: boolean;
+  bottom?: HumanBottom;
+  skirtColor?: number;
+  collarColor?: number;
+  sandals?: boolean;
   apron?: boolean;
   scarfColor?: number;
-  hat?: 'none' | 'nonla' | 'beanie' | 'vip';
+  redScarf?: boolean;
+  backpackColor?: number;
+  crossbodyColor?: number;
+  moustache?: boolean;
+  hat?: 'none' | 'nonla' | 'beanie' | 'vip' | 'cap' | 'helmet';
   hatColor?: number;
   glasses?: boolean;
   heightScale?: number;
@@ -262,26 +275,46 @@ export function buildRealisticHuman(style: HumanStyle): HumanRig {
   // Shirt collar ring
   const collarRing = new THREE.Mesh(
     new THREE.TorusGeometry(0.068, 0.016, 8, 20),
-    new THREE.MeshStandardMaterial({ color: 0xfff8f0, roughness: 0.7 }),
+    new THREE.MeshStandardMaterial({ color: style.collarColor ?? 0xfff8f0, roughness: 0.7 }),
   );
   collarRing.rotation.x = Math.PI / 2 + 0.15;
   collarRing.position.set(0, 1.345, 0.015);
   bodyRoot.add(collarRing);
 
-  // Pelvis / Belt transition
-  const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.152, 0.144, 0.11, 20), pantsMat);
+  // Pelvis / Belt or Skirt transition
+  const bottomType: HumanBottom = style.bottom ?? 'pants';
+  const skirtMat = new THREE.MeshStandardMaterial({
+    map: getClothTexture(style.skirtColor ?? style.pantsColor, false),
+    roughness: 0.82,
+    side: THREE.DoubleSide,
+  });
+  const pelvis = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.152, 0.144, 0.11, 20),
+    bottomType === 'skirt' ? skirtMat : pantsMat,
+  );
   pelvis.scale.set(1.15, 1, 0.78);
   pelvis.position.y = 0.81;
   pelvis.castShadow = true;
   bodyRoot.add(pelvis);
 
-  const belt = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.156, 0.156, 0.032, 20),
-    new THREE.MeshStandardMaterial({ color: 0x3b261c, roughness: 0.5 }),
-  );
-  belt.scale.set(1.15, 1, 0.78);
-  belt.position.y = 0.85;
-  bodyRoot.add(belt);
+  if (bottomType === 'skirt') {
+    const skirt = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.155, 0.228, 0.36, 22, 1, true),
+      skirtMat,
+    );
+    skirt.scale.set(1.16, 1, 0.82);
+    skirt.position.y = 0.66;
+    skirt.castShadow = true;
+    bodyRoot.add(skirt);
+  } else {
+    const belt = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.156, 0.156, 0.032, 20),
+      new THREE.MeshStandardMaterial({ color: 0x3b261c, roughness: 0.5 }),
+    );
+    belt.scale.set(1.15, 1, 0.78);
+    belt.position.y = 0.85;
+    bodyRoot.add(belt);
+  }
 
   // Vendor Apron ("Tạp dề đỏ viền vàng" with shoulder straps & waist tie!)
   if (style.apron) {
@@ -344,40 +377,95 @@ export function buildRealisticHuman(style: HumanStyle): HumanRig {
     bodyRoot.add(tail);
   }
 
-  // --- Articulated 2-Segment Legs (Thigh -> Knee -> Calf -> Sneaker) ---
+  // Red pioneer scarf ("khăn quàng đỏ") for school kids
+  if (style.redScarf) {
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xd92626, roughness: 0.72 });
+    const collarWrap = new THREE.Mesh(new THREE.TorusGeometry(0.084, 0.02, 8, 18), redMat);
+    collarWrap.rotation.x = Math.PI / 2 + 0.15;
+    collarWrap.position.set(0, 1.34, 0.012);
+    bodyRoot.add(collarWrap);
+    const tailL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.17, 0.016), redMat);
+    tailL.position.set(-0.02, 1.24, 0.12);
+    tailL.rotation.set(-0.1, 0, -0.18);
+    const tailR = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.19, 0.016), redMat);
+    tailR.position.set(0.022, 1.23, 0.122);
+    tailR.rotation.set(-0.1, 0, 0.18);
+    bodyRoot.add(tailL, tailR);
+  }
+
+  // Backpack or thermal delivery bag on back
+  if (style.backpackColor !== undefined) {
+    const packMat = new THREE.MeshStandardMaterial({ color: style.backpackColor, roughness: 0.72 });
+    const strapMat = new THREE.MeshStandardMaterial({ color: 0x222428, roughness: 0.8 });
+    const bag = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.30, 0.13), packMat);
+    bag.position.set(0, 1.07, -0.15);
+    bag.castShadow = true;
+    const flap = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.08, 0.14), packMat);
+    flap.position.set(0, 1.19, -0.15);
+    bodyRoot.add(bag, flap);
+    for (const sx of [-0.085, 0.085]) {
+      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.34, 0.18), strapMat);
+      strap.position.set(sx, 1.14, -0.02);
+      bodyRoot.add(strap);
+    }
+  }
+
+  // Crossbody sling bag across chest/hip
+  if (style.crossbodyColor !== undefined) {
+    const cbMat = new THREE.MeshStandardMaterial({ color: style.crossbodyColor, roughness: 0.65 });
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.48, 0.24), cbMat);
+    strap.position.set(0.02, 1.08, 0.0);
+    strap.rotation.z = -0.62;
+    const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.17), cbMat);
+    pouch.position.set(0.18, 0.82, 0.02);
+    bodyRoot.add(strap, pouch);
+  }
+
+  // --- Articulated 2-Segment Legs (Thigh -> Knee -> Calf -> Sneaker/Sandal) ---
   const hipX = isFemale ? 0.092 : 0.098;
+  const thighMat = bottomType === 'skirt' ? skinMat : pantsMat;
+  const calfMat = bottomType === 'pants' ? pantsMat : skinMat;
   const buildLeg = (x: number): [THREE.Group, THREE.Group] => {
     const hipPivot = new THREE.Group();
     hipPivot.position.set(x, 0.78, 0);
 
-    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.054, 0.36, 14), pantsMat);
+    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.054, 0.36, 14), thighMat);
     thigh.position.y = -0.18;
     thigh.castShadow = true;
     hipPivot.add(thigh);
 
     const kneePivot = new THREE.Group();
     kneePivot.position.y = -0.36;
-    const kneeCap = new THREE.Mesh(new THREE.SphereGeometry(0.053, 12, 10), pantsMat);
+    const kneeCap = new THREE.Mesh(new THREE.SphereGeometry(0.053, 12, 10), calfMat);
     kneePivot.add(kneeCap);
 
-    const calf = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.04, 0.35, 14), pantsMat);
+    const calf = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.04, 0.35, 14), calfMat);
     calf.position.y = -0.175;
     calf.castShadow = true;
     kneePivot.add(calf);
 
-    // Sculpted sneaker with white sole + rounded toe!
     const shoeGroup = new THREE.Group();
     shoeGroup.position.set(0, -0.38, 0.025);
-    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.024, 0.19), soleMat);
-    sole.position.y = -0.026;
-    sole.castShadow = true;
-    const upper = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.046, 0.175), shoeMat);
-    upper.position.set(0, 0.004, -0.004);
-    upper.castShadow = true;
-    const toe = new THREE.Mesh(new THREE.SphereGeometry(0.041, 12, 10), shoeMat);
-    toe.scale.set(0.95, 0.56, 1.1);
-    toe.position.set(0, -0.002, 0.072);
-    shoeGroup.add(sole, upper, toe);
+    if (style.sandals) {
+      const flatSole = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.022, 0.19), shoeMat);
+      flatSole.position.y = -0.026;
+      const footSkin = new THREE.Mesh(new THREE.BoxGeometry(0.076, 0.03, 0.155), skinMat);
+      footSkin.position.set(0, -0.002, 0.01);
+      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.086, 0.014, 0.045), shoeMat);
+      strap.position.set(0, 0.014, 0.028);
+      shoeGroup.add(flatSole, footSkin, strap);
+    } else {
+      const sole = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.024, 0.19), soleMat);
+      sole.position.y = -0.026;
+      sole.castShadow = true;
+      const upper = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.046, 0.175), shoeMat);
+      upper.position.set(0, 0.004, -0.004);
+      upper.castShadow = true;
+      const toe = new THREE.Mesh(new THREE.SphereGeometry(0.041, 12, 10), shoeMat);
+      toe.scale.set(0.95, 0.56, 1.1);
+      toe.position.set(0, -0.002, 0.072);
+      shoeGroup.add(sole, upper, toe);
+    }
     kneePivot.add(shoeGroup);
 
     hipPivot.add(kneePivot);
@@ -387,8 +475,9 @@ export function buildRealisticHuman(style: HumanStyle): HumanRig {
   const [legL, kneeL] = buildLeg(-hipX);
   const [legR, kneeR] = buildLeg(hipX);
 
-  // --- Articulated 2-Segment Arms (Shoulder -> UpperArm -> Elbow -> Forearm -> 5-Finger Hand) ---
+  // --- Articulated 2-Segment Arms (Short or Long Sleeves -> Forearm -> 5-Finger Hand) ---
   const shoulderX = isFemale ? 0.185 : 0.21;
+  const sleeveLowerMat = style.longSleeves ? shirtMat : skinMat;
   const buildArm = (x: number, side: -1 | 1): [THREE.Group, THREE.Group] => {
     const shPivot = new THREE.Group();
     shPivot.position.set(x, 1.30, 0.0);
@@ -397,28 +486,29 @@ export function buildRealisticHuman(style: HumanStyle): HumanRig {
     shoulderCap.castShadow = true;
     shPivot.add(shoulderCap);
 
-    // Rolled short sleeve / upper arm
     const upperSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.045, 0.17, 12), shirtMat);
     upperSleeve.position.y = -0.085;
     upperSleeve.castShadow = true;
     shPivot.add(upperSleeve);
 
-    const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.036, 0.10, 12), skinMat);
+    const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.036, 0.10, 12), sleeveLowerMat);
     upperArm.position.y = -0.19;
     upperArm.castShadow = true;
     shPivot.add(upperArm);
 
     const elbowPivot = new THREE.Group();
     elbowPivot.position.y = -0.235;
-    const elbowJoint = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 8), skinMat);
+    const elbowJoint = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 8), sleeveLowerMat);
     elbowPivot.add(elbowJoint);
 
-    const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.027, 0.21, 12), skinMat);
+    const forearm = new THREE.Mesh(
+      new THREE.CylinderGeometry(style.longSleeves ? 0.039 : 0.035, style.longSleeves ? 0.033 : 0.027, 0.21, 12),
+      sleeveLowerMat,
+    );
     forearm.position.y = -0.105;
     forearm.castShadow = true;
     elbowPivot.add(forearm);
 
-    // 5-fingered hand at the wrist!
     const hand = buildSculptedHand(skinMat, nailMat, side, 0.85);
     hand.position.set(0, -0.21, 0);
     elbowPivot.add(hand);
@@ -508,6 +598,17 @@ export function buildRealisticHuman(style: HumanStyle): HumanRig {
   lip.rotation.z = Math.PI * 1.075;
   head.add(lip);
 
+  // Optional elder moustache
+  if (style.moustache) {
+    const stache = new THREE.Mesh(
+      new THREE.TorusGeometry(0.022, 0.0058, 6, 12, Math.PI * 0.8),
+      hairMat,
+    );
+    stache.position.set(0, -0.041, 0.088);
+    stache.rotation.z = Math.PI * 0.1;
+    head.add(stache);
+  }
+
   // Round glasses if enabled
   if (style.glasses) {
     const gMat = new THREE.MeshStandardMaterial({ color: 0x3b2c1a, metalness: 0.6, roughness: 0.3 });
@@ -567,6 +668,35 @@ export function buildRealisticHuman(style: HumanStyle): HumanRig {
     const bobBack = new THREE.Mesh(new THREE.CylinderGeometry(0.112, 0.12, 0.15, 16, 1, false, Math.PI * 0.3, Math.PI * 1.4), hairMat);
     bobBack.position.set(0, -0.055, -0.015);
     head.add(bobBack);
+  } else if (style.hairStyle === 'long') {
+    const longBack = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.112, 0.132, 0.34, 18, 1, false, Math.PI * 0.25, Math.PI * 1.5),
+      hairMat,
+    );
+    longBack.position.set(0, -0.15, -0.02);
+    longBack.castShadow = true;
+    head.add(longBack);
+  } else if (style.hairStyle === 'pigtails') {
+    for (const s of [-1, 1]) {
+      const puff = new THREE.Mesh(new THREE.CapsuleGeometry(0.032, 0.14, 6, 10), hairMat);
+      puff.position.set(0.125 * s, -0.03, -0.04);
+      puff.rotation.z = 0.28 * s;
+      const band = new THREE.Mesh(
+        new THREE.TorusGeometry(0.024, 0.007, 6, 12),
+        new THREE.MeshStandardMaterial({ color: 0xff6b8b, roughness: 0.5 }),
+      );
+      band.position.set(0.11 * s, 0.04, -0.03);
+      band.rotation.y = Math.PI / 2;
+      head.add(puff, band);
+    }
+  } else if (style.hairStyle === 'spiky') {
+    for (let i = -2; i <= 2; i++) {
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.024, 0.065, 8), hairMat);
+      spike.position.set(i * 0.028, 0.125, 0.025 - Math.abs(i) * 0.012);
+      spike.rotation.x = 0.35;
+      spike.rotation.z = -i * 0.14;
+      head.add(spike);
+    }
   } else if (style.hairStyle === 'bun') {
     const bun = new THREE.Mesh(new THREE.SphereGeometry(0.056, 14, 12), hairMat);
     bun.position.set(0, 0.105, -0.085);
@@ -583,7 +713,6 @@ export function buildRealisticHuman(style: HumanStyle): HumanRig {
     nonLa.rotation.x = -0.08;
     nonLa.castShadow = true;
     head.add(nonLa);
-    // Subtle chin ribbon strap ("quai nón")
     const strap = new THREE.Mesh(
       new THREE.TorusGeometry(0.095, 0.004, 6, 18, Math.PI),
       new THREE.MeshStandardMaterial({ color: 0xf7b2c4, roughness: 0.6 }),
@@ -592,6 +721,38 @@ export function buildRealisticHuman(style: HumanStyle): HumanRig {
     strap.rotation.z = Math.PI;
     strap.rotation.y = Math.PI / 2;
     head.add(strap);
+  } else if (style.hat === 'cap') {
+    const capMat = new THREE.MeshStandardMaterial({ color: style.hatColor ?? 0x2563eb, roughness: 0.65 });
+    const crown = new THREE.Mesh(new THREE.SphereGeometry(0.118, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), capMat);
+    crown.position.set(0, 0.032, -0.005);
+    crown.rotation.x = -0.1;
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.014, 16, 1, false, -0.9, 1.8), capMat);
+    brim.position.set(0, 0.048, 0.045);
+    brim.rotation.x = 0.08;
+    head.add(crown, brim);
+  } else if (style.hat === 'helmet') {
+    const helmMat = new THREE.MeshStandardMaterial({
+      color: style.hatColor ?? 0x16a34a,
+      roughness: 0.25,
+      metalness: 0.18,
+    });
+    const shell = new THREE.Mesh(new THREE.SphereGeometry(0.129, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.56), helmMat);
+    shell.position.set(0, 0.032, -0.008);
+    shell.rotation.x = -0.16;
+    shell.castShadow = true;
+    const visor = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.125, 0.13, 0.042, 16, 1, true, -0.95, 1.9),
+      new THREE.MeshStandardMaterial({ color: 0x182028, transparent: true, opacity: 0.72, roughness: 0.15, side: THREE.DoubleSide }),
+    );
+    visor.position.set(0, 0.038, 0.012);
+    const chinStrap = new THREE.Mesh(
+      new THREE.TorusGeometry(0.095, 0.005, 6, 18, Math.PI),
+      new THREE.MeshStandardMaterial({ color: 0x1f2328, roughness: 0.8 }),
+    );
+    chinStrap.position.set(0, -0.01, 0.015);
+    chinStrap.rotation.z = Math.PI;
+    chinStrap.rotation.y = Math.PI / 2;
+    head.add(shell, visor, chinStrap);
   } else if (style.hat === 'beanie') {
     const beanieMat = new THREE.MeshStandardMaterial({ color: style.hatColor ?? 0x74b9ff, roughness: 0.88 });
     const dome = new THREE.Mesh(new THREE.SphereGeometry(0.126, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), beanieMat);
