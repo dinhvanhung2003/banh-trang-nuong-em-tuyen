@@ -488,6 +488,8 @@ export class HudOverlay {
     // 4. 3D-Projected Customer Order Bubbles & Grill Cook Gauges
     let bHtml = '';
     if (snap.phase === 'playing') {
+      const activeGrill = snap.grills[snap.selectedGrill];
+      const activeCounts = activeGrill?.hasPaper ? activeGrill.counts : undefined;
       for (const order of snap.orders) {
         if (!order.screenPos.visible) continue;
         const left = Math.round(order.screenPos.x);
@@ -525,10 +527,16 @@ export class HudOverlay {
           const pct = Math.max(0, Math.min(100, Math.round(order.patience * 100)));
           const patClass = pct > 55 ? '' : pct > 28 ? 'mid' : 'low';
           const chips = order.required
-            .map(
-              (id) =>
-                `<div class="order-chip ${order.matched[id] ? 'done' : ''}" title="${INGREDIENT_MAP[id].name}">${ingredientIcon(id)}</div>`,
-            )
+            .map((id) => {
+              const need = order.requiredCounts?.[id] ?? 1;
+              const have = activeCounts?.[id] ?? 0;
+              const isDone = Boolean(order.matched[id]);
+              const qtyHtml =
+                need > 1
+                  ? `<span class="chip-qty ${isDone ? 'done' : ''}">${isDone ? `×${need}` : `${Math.min(have, need)}/${need}`}</span>`
+                  : '';
+              return `<div class="order-chip ${isDone ? 'done' : ''}" title="${INGREDIENT_MAP[id].name}${need > 1 ? ` (${need} quả)` : ''}">${ingredientIcon(id)}${qtyHtml}</div>`;
+            })
             .join('');
           bHtml += `
             <div class="${cls}" style="left:${left}px;top:${top}px;transform:translate(-50%,-100%) scale(${scale})">
@@ -575,10 +583,16 @@ export class HudOverlay {
             : g.status === 'golden'
               ? '#69f0ae'
               : '#ffd43b';
+        const eggCount = g.counts.egg || 0;
+        const eggBadge =
+          eggCount > 0
+            ? `<span class="cook-egg-pill" title="Số trứng đã đập lên bánh">🥚×${eggCount}</span>`
+            : '';
         bHtml += `
           <div class="grill-badge ${snap.selectedGrill === g.index ? 'selected' : ''}"
                data-grill="${g.index}"
                style="left:${left}px;top:${top}px">
+            ${eggBadge}
             <div class="cook-bar-wrap">
               <div class="cook-sweet-zone"></div>
               <div class="cook-bar-fill" style="width:${pct}%;background:${fillCol}"></div>

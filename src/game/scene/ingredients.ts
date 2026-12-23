@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createBambooWeaveTexture } from '../textures';
 import type { IngredientId } from '../types';
 import { COUNTER_Y } from './environment';
+import { getIngredientAssets } from './ingredientVisuals';
 
 export interface CounterProps {
   group: THREE.Group;
@@ -17,11 +18,19 @@ export interface CounterProps {
 export function buildCounterProps(): CounterProps {
   const group = new THREE.Group();
   const trays = new Map<IngredientId, THREE.Group>();
+  const assets = getIngredientAssets();
 
   const bambooTex = createBambooWeaveTexture();
   const bambooMat = new THREE.MeshStandardMaterial({ map: bambooTex, roughness: 0.78 });
-  const steelMat = new THREE.MeshStandardMaterial({ color: 0xcbd2d9, roughness: 0.28, metalness: 0.85 });
-  const ceramicMat = new THREE.MeshStandardMaterial({ color: 0xfff8ec, roughness: 0.22, metalness: 0.05 });
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0xd0d7de, roughness: 0.24, metalness: 0.88 });
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: 0xf1f5f9,
+    roughness: 0.08,
+    metalness: 0.04,
+    transparent: true,
+    opacity: 0.36,
+    depthWrite: false,
+  });
 
   // --- Bamboo Tray Stack of Raw Bánh Tráng (left foreground) ---
   const paperStack = new THREE.Group();
@@ -37,11 +46,10 @@ export function buildCounterProps(): CounterProps {
   trayRim.position.y = 0.034;
   paperStack.add(trayRim);
 
-  // Crisp overlapping stack of pale ivory rice papers
-  const rawPaperMat = new THREE.MeshStandardMaterial({ color: 0xfbf2d6, roughness: 0.76 });
-  for (let i = 0; i < 9; i++) {
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.245, 0.245, 0.004, 28), rawPaperMat);
-    disc.position.set((Math.random() - 0.5) * 0.018, 0.04 + i * 0.006, (Math.random() - 0.5) * 0.018);
+  // Overlapping textured translucent ivory rice papers with bamboo drying diamond weave!
+  for (let i = 0; i < 10; i++) {
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.246, 0.246, 0.0032, 30), assets.ricePaperMat);
+    disc.position.set((Math.random() - 0.5) * 0.018, 0.039 + i * 0.0052, (Math.random() - 0.5) * 0.018);
     disc.rotation.y = Math.random() * Math.PI;
     disc.castShadow = true;
     paperStack.add(disc);
@@ -55,34 +63,36 @@ export function buildCounterProps(): CounterProps {
   paperStack.add(paperHit);
   group.add(paperStack);
 
-  // --- Egg Ceramic Bowl ("Trứng gà") ---
+  // --- Traditional Lái Thiêu Ceramic Bowl of Chicken Eggs ("Trứng gà") ---
   const eggBowl = new THREE.Group();
   eggBowl.position.set(-1.14, COUNTER_Y, -0.06);
   const bowlBody = new THREE.Mesh(
-    new THREE.SphereGeometry(0.14, 20, 14, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5),
-    ceramicMat,
+    new THREE.SphereGeometry(0.145, 22, 14, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5),
+    assets.ceramicMat,
   );
   bowlBody.position.y = 0.14;
   bowlBody.scale.set(1, 0.78, 1);
   bowlBody.castShadow = true;
   eggBowl.add(bowlBody);
   const bowlRim = new THREE.Mesh(
-    new THREE.TorusGeometry(0.14, 0.011, 8, 22),
-    new THREE.MeshStandardMaterial({ color: 0x3b6998, roughness: 0.28 }),
+    new THREE.TorusGeometry(0.145, 0.010, 8, 24),
+    new THREE.MeshStandardMaterial({ color: 0x2c5488, roughness: 0.26 }),
   );
   bowlRim.rotation.x = Math.PI / 2;
   bowlRim.position.y = 0.14;
   eggBowl.add(bowlRim);
-  // 4 cute nestled chicken eggs!
-  const eggShellMat = new THREE.MeshStandardMaterial({ color: 0xf4e3cf, roughness: 0.42 });
-  const eggOffsets: [number, number, number][] = [
-    [-0.045, 0.125, -0.02], [0.045, 0.125, -0.02], [0, 0.125, 0.055], [0, 0.175, 0.005],
+  // 5 realistic tapered speckled hen eggs nestled inside!
+  const eggPlacements: [number, number, number, number, number][] = [
+    [-0.048, 0.108, -0.028, 0.65, 0.3],
+    [0.050, 0.108, -0.024, -0.58, -0.35],
+    [-0.032, 0.112, 0.048, 0.48, -0.45],
+    [0.042, 0.115, 0.046, -0.42, 0.5],
+    [0.002, 0.162, 0.004, 0.85, 0.4],
   ];
-  eggOffsets.forEach(([ex, ey, ez]) => {
-    const egg = new THREE.Mesh(new THREE.SphereGeometry(0.043, 14, 12), eggShellMat);
-    egg.scale.set(0.88, 1.18, 0.88);
+  eggPlacements.forEach(([ex, ey, ez, rx, rz], idx) => {
+    const egg = new THREE.Mesh(assets.eggOvoidGeo, assets.eggShellMats[idx % assets.eggShellMats.length]);
     egg.position.set(ex, ey, ez);
-    egg.rotation.set(Math.random() * 0.4, 0, Math.random() * 0.5);
+    egg.rotation.set(rx, idx * 1.1, rz);
     egg.castShadow = true;
     eggBowl.add(egg);
   });
@@ -103,18 +113,14 @@ export function buildCounterProps(): CounterProps {
       x: -1.00,
       fill: () => {
         const g = new THREE.Group();
-        const oil = new THREE.Mesh(
-          new THREE.BoxGeometry(0.20, 0.02, 0.18),
-          new THREE.MeshStandardMaterial({ color: 0x3b8c2a, roughness: 0.18, metalness: 0.12 }),
-        );
-        oil.position.y = 0.02;
+        const oil = new THREE.Mesh(new THREE.BoxGeometry(0.195, 0.018, 0.175), assets.scallionOilMat);
+        oil.position.y = 0.022;
         g.add(oil);
-        const sMat = new THREE.MeshStandardMaterial({ color: 0x5cd64c, roughness: 0.4 });
-        for (let i = 0; i < 18; i++) {
-          const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.012, 8), sMat);
-          ring.position.set((Math.random() - 0.5) * 0.16, 0.036 + Math.random() * 0.012, (Math.random() - 0.5) * 0.14);
-          ring.rotation.set(Math.random() * 0.5, Math.random(), Math.random() * 0.5);
-          g.add(ring);
+        for (let i = 0; i < 28; i++) {
+          const piece = assets.createPiece('scallion');
+          piece.position.set((Math.random() - 0.5) * 0.16, 0.034 + Math.random() * 0.012, (Math.random() - 0.5) * 0.14);
+          piece.rotation.set((Math.random() - 0.5) * 0.4, Math.random() * Math.PI * 2, (Math.random() - 0.5) * 0.4);
+          g.add(piece);
         }
         return g;
       },
@@ -124,14 +130,10 @@ export function buildCounterProps(): CounterProps {
       x: -0.715,
       fill: () => {
         const g = new THREE.Group();
-        const outer = new THREE.MeshStandardMaterial({ color: 0xb82e2e, roughness: 0.46 });
-        const inner = new THREE.MeshStandardMaterial({ color: 0xf49d8e, roughness: 0.38 });
-        for (let i = 0; i < 10; i++) {
-          const slice = new THREE.Group();
-          slice.add(new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.013, 12), outer));
-          slice.add(new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.027, 0.015, 12), inner));
-          slice.position.set((Math.random() - 0.5) * 0.13, 0.03 + (i % 3) * 0.012, (Math.random() - 0.5) * 0.11);
-          slice.rotation.set((Math.random() - 0.5) * 0.3, Math.random() * 3, (Math.random() - 0.5) * 0.3);
+        for (let i = 0; i < 15; i++) {
+          const slice = assets.createPiece('sausage');
+          slice.position.set((Math.random() - 0.5) * 0.13, 0.026 + (i % 4) * 0.0085, (Math.random() - 0.5) * 0.11);
+          slice.rotation.set((Math.random() - 0.5) * 0.38, Math.random() * Math.PI * 2, (Math.random() - 0.5) * 0.38);
           g.add(slice);
         }
         return g;
@@ -142,12 +144,10 @@ export function buildCounterProps(): CounterProps {
       x: -0.43,
       fill: () => {
         const g = new THREE.Group();
-        const m1 = new THREE.MeshStandardMaterial({ color: 0xa35035, roughness: 0.65 });
-        const m2 = new THREE.MeshStandardMaterial({ color: 0xc26e4b, roughness: 0.68 });
-        for (let i = 0; i < 22; i++) {
-          const c = new THREE.Mesh(new THREE.DodecahedronGeometry(0.022, 0), i % 2 === 0 ? m1 : m2);
-          c.scale.set(1.1, 0.78, 1.0);
-          c.position.set((Math.random() - 0.5) * 0.15, 0.032 + Math.random() * 0.024, (Math.random() - 0.5) * 0.13);
+        for (let i = 0; i < 28; i++) {
+          const c = assets.createPiece('pork');
+          c.position.set((Math.random() - 0.5) * 0.15, 0.026 + Math.random() * 0.026, (Math.random() - 0.5) * 0.13);
+          c.rotation.set(Math.random() * 2, Math.random() * 2, Math.random() * 2);
           g.add(c);
         }
         return g;
@@ -158,13 +158,11 @@ export function buildCounterProps(): CounterProps {
       x: -0.145,
       fill: () => {
         const g = new THREE.Group();
-        const m1 = new THREE.MeshStandardMaterial({ color: 0x8c231c, roughness: 0.74 });
-        const m2 = new THREE.MeshStandardMaterial({ color: 0xad3328, roughness: 0.70 });
-        for (let i = 0; i < 20; i++) {
-          const strip = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.012, 0.016), i % 2 === 0 ? m1 : m2);
-          strip.position.set((Math.random() - 0.5) * 0.13, 0.032 + Math.random() * 0.022, (Math.random() - 0.5) * 0.12);
-          strip.rotation.set((Math.random() - 0.5) * 0.35, Math.random() * 3, (Math.random() - 0.5) * 0.35);
-          g.add(strip);
+        for (let i = 0; i < 18; i++) {
+          const tuft = assets.createPiece('beef');
+          tuft.position.set((Math.random() - 0.5) * 0.13, 0.026 + Math.random() * 0.022, (Math.random() - 0.5) * 0.12);
+          tuft.rotation.set((Math.random() - 0.5) * 0.3, Math.random() * 3.1, (Math.random() - 0.5) * 0.3);
+          g.add(tuft);
         }
         return g;
       },
@@ -174,12 +172,10 @@ export function buildCounterProps(): CounterProps {
       x: 0.145,
       fill: () => {
         const g = new THREE.Group();
-        const m1 = new THREE.MeshStandardMaterial({ color: 0xffd43b, roughness: 0.32 });
-        const m2 = new THREE.MeshStandardMaterial({ color: 0xfab005, roughness: 0.35 });
-        for (let i = 0; i < 24; i++) {
-          const k = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), i % 3 === 0 ? m2 : m1);
-          k.scale.set(1.05, 0.75, 0.9);
-          k.position.set((Math.random() - 0.5) * 0.15, 0.032 + Math.random() * 0.024, (Math.random() - 0.5) * 0.13);
+        for (let i = 0; i < 34; i++) {
+          const k = assets.createPiece('corn');
+          k.position.set((Math.random() - 0.5) * 0.155, 0.026 + Math.random() * 0.026, (Math.random() - 0.5) * 0.135);
+          k.rotation.set((Math.random() - 0.5) * 0.8, Math.random() * 3.1, (Math.random() - 0.5) * 0.8);
           g.add(k);
         }
         return g;
@@ -190,11 +186,11 @@ export function buildCounterProps(): CounterProps {
       x: 0.43,
       fill: () => {
         const g = new THREE.Group();
-        const m = new THREE.MeshStandardMaterial({ color: 0xf27355, roughness: 0.55 });
-        for (let i = 0; i < 16; i++) {
-          const sh = new THREE.Mesh(new THREE.TorusGeometry(0.018, 0.008, 6, 10, Math.PI * 1.4), m);
-          sh.position.set((Math.random() - 0.5) * 0.15, 0.032 + Math.random() * 0.022, (Math.random() - 0.5) * 0.13);
-          sh.rotation.set(Math.PI / 2 + (Math.random() - 0.5) * 0.6, Math.random() * 3, Math.random());
+        for (let i = 0; i < 18; i++) {
+          const sh = assets.createPiece('shrimp');
+          sh.scale.setScalar(0.92);
+          sh.position.set((Math.random() - 0.5) * 0.145, 0.026 + Math.random() * 0.024, (Math.random() - 0.5) * 0.125);
+          sh.rotation.set((Math.random() - 0.5) * 0.45, Math.random() * Math.PI * 2, (Math.random() - 0.5) * 0.45);
           g.add(sh);
         }
         return g;
@@ -205,11 +201,10 @@ export function buildCounterProps(): CounterProps {
       x: 0.715,
       fill: () => {
         const g = new THREE.Group();
-        const m = new THREE.MeshStandardMaterial({ color: 0xffe066, roughness: 0.28 });
-        for (let i = 0; i < 13; i++) {
-          const c = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.024, 0.034), m);
-          c.position.set((Math.random() - 0.5) * 0.14, 0.032 + Math.random() * 0.02, (Math.random() - 0.5) * 0.12);
-          c.rotation.set(Math.random() * 0.4, Math.random() * 2, Math.random() * 0.4);
+        for (let i = 0; i < 15; i++) {
+          const c = assets.createPiece('cheese');
+          c.position.set((Math.random() - 0.5) * 0.14, 0.028 + Math.random() * 0.022, (Math.random() - 0.5) * 0.12);
+          c.rotation.set((Math.random() - 0.5) * 0.5, Math.random() * 3.1, (Math.random() - 0.5) * 0.5);
           g.add(c);
         }
         return g;
@@ -220,12 +215,11 @@ export function buildCounterProps(): CounterProps {
       x: 1.00,
       fill: () => {
         const g = new THREE.Group();
-        const m = new THREE.MeshStandardMaterial({ color: 0xd99b4f, roughness: 0.9 });
-        const m2 = new THREE.MeshStandardMaterial({ color: 0xedc280, roughness: 0.92 });
-        for (let i = 0; i < 14; i++) {
-          const f = new THREE.Mesh(new THREE.DodecahedronGeometry(0.034, 1), i % 2 === 0 ? m : m2);
-          f.scale.set(1.2, 0.72, 1.0);
-          f.position.set((Math.random() - 0.5) * 0.13, 0.038 + Math.random() * 0.022, (Math.random() - 0.5) * 0.1);
+        for (let i = 0; i < 16; i++) {
+          const f = assets.createPiece('floss');
+          f.scale.setScalar(1.15);
+          f.position.set((Math.random() - 0.5) * 0.13, 0.030 + Math.random() * 0.026, (Math.random() - 0.5) * 0.11);
+          f.rotation.y = Math.random() * Math.PI * 2;
           g.add(f);
         }
         return g;
@@ -247,7 +241,7 @@ export function buildCounterProps(): CounterProps {
 
     const innerDark = new THREE.Mesh(
       new THREE.BoxGeometry(0.205, 0.032, 0.185),
-      new THREE.MeshStandardMaterial({ color: 0x52575e, roughness: 0.45 }),
+      new THREE.MeshStandardMaterial({ color: 0x454a52, roughness: 0.38, metalness: 0.6 }),
     );
     innerDark.position.y = 0.038;
     tg.add(innerDark);
@@ -288,37 +282,54 @@ export function buildCounterProps(): CounterProps {
   });
 
   // --- Squeeze Sauce Bottles ("Tương ớt" & "Mayonnaise") on the right ---
-  const buildBottle = (id: 'chili' | 'mayo', x: number, z: number, bodyHex: number, capHex: number) => {
+  const buildBottle = (
+    id: 'chili' | 'mayo',
+    x: number,
+    z: number,
+    bodyHex: number,
+    capHex: number,
+    labelMat: THREE.MeshStandardMaterial,
+  ) => {
     const bg = new THREE.Group();
     bg.position.set(x, COUNTER_Y, z);
 
-    const bMat = new THREE.MeshStandardMaterial({ color: bodyHex, roughness: 0.28, metalness: 0.05 });
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.22, 16), bMat);
-    body.position.y = 0.11;
+    const bMat = new THREE.MeshStandardMaterial({
+      color: bodyHex,
+      roughness: 0.22,
+      metalness: 0.04,
+      transparent: true,
+      opacity: 0.92,
+    });
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.058, 0.21, 18), bMat);
+    body.position.y = 0.105;
     body.castShadow = true;
     bg.add(body);
 
-    const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.055, 16, 10), bMat);
-    shoulder.position.y = 0.22;
-    shoulder.scale.y = 0.65;
+    const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.052, 16, 10), bMat);
+    shoulder.position.y = 0.21;
+    shoulder.scale.y = 0.6;
     bg.add(shoulder);
 
-    const nozzle = new THREE.Mesh(
-      new THREE.ConeGeometry(0.032, 0.09, 14),
+    // Ribbed twist collar + fine squeeze nozzle
+    const capRing = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.038, 0.040, 0.024, 16),
       new THREE.MeshStandardMaterial({ color: capHex, roughness: 0.3 }),
     );
-    nozzle.position.y = 0.285;
-    bg.add(nozzle);
-
-    // Cute white label wrap
-    const label = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.057, 0.059, 0.09, 16, 1, true),
-      new THREE.MeshStandardMaterial({
-        color: id === 'chili' ? 0xfff0e6 : 0x4b9eff,
-        roughness: 0.4,
-      }),
+    capRing.position.y = 0.24;
+    const nozzle = new THREE.Mesh(
+      new THREE.ConeGeometry(0.026, 0.075, 14),
+      new THREE.MeshStandardMaterial({ color: capHex, roughness: 0.28 }),
     );
-    label.position.y = 0.115;
+    nozzle.position.y = 0.285;
+    bg.add(capRing, nozzle);
+
+    // Authentic Vietnamese product label rotated to face front (`+Z`)
+    const label = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0545, 0.057, 0.095, 18, 1, true),
+      labelMat,
+    );
+    label.position.y = 0.112;
+    label.rotation.y = Math.PI;
     bg.add(label);
 
     const hit = new THREE.Mesh(
@@ -333,51 +344,65 @@ export function buildCounterProps(): CounterProps {
     return bg;
   };
 
-  group.add(buildBottle('chili', 0.94, -0.08, 0xd92b2b, 0xffd43b));
-  group.add(buildBottle('mayo', 1.09, -0.08, 0xfff3cf, 0xd92b2b));
+  group.add(buildBottle('chili', 0.94, -0.08, 0xd92626, 0xfbbf24, assets.chiliLabelMat));
+  group.add(buildBottle('mayo', 1.09, -0.08, 0xfff5d6, 0xd92626, assets.mayoLabelMat));
 
-  // --- Glass Pepper Shaker ("Hũ Tiêu Xay") ---
+  // --- Clear Glass Peppercorn Shaker ("Hũ Tiêu Xay") ---
   const pepperJar = new THREE.Group();
   pepperJar.position.set(1.24, COUNTER_Y, -0.08);
-  const pGlass = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.04, 0.044, 0.13, 14),
-    new THREE.MeshStandardMaterial({ color: 0x4b423a, roughness: 0.32, metalness: 0.1 }),
-  );
-  pGlass.position.y = 0.065;
+  const pFill = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.039, 0.105, 16), assets.pepperFillMat);
+  pFill.position.y = 0.056;
+  const pGlass = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.045, 0.132, 18), glassMat);
+  pGlass.position.y = 0.066;
   pGlass.castShadow = true;
-  const pCap = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.032, 14), steelMat);
-  pCap.position.y = 0.145;
+  const pCapSide = new THREE.Mesh(new THREE.CylinderGeometry(0.043, 0.043, 0.028, 16), steelMat);
+  pCapSide.position.y = 0.144;
+  const pCapTop = new THREE.Mesh(new THREE.CircleGeometry(0.042, 16), assets.pepperCapMat);
+  pCapTop.rotation.x = -Math.PI / 2;
+  pCapTop.position.y = 0.159;
   const pLabel = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.045, 0.045, 0.048, 14, 1, true),
-    new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.45 }),
+    new THREE.CylinderGeometry(0.0448, 0.0462, 0.046, 16, 1, true),
+    assets.pepperLabelMat,
   );
-  pLabel.position.y = 0.065;
+  pLabel.position.y = 0.064;
+  pLabel.rotation.y = Math.PI;
   const pHit = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.24, 10), new THREE.MeshBasicMaterial({ visible: false }));
   pHit.position.y = 0.11;
   pHit.userData = { action: 'ingredient', ingredientId: 'pepper' };
-  pepperJar.add(pGlass, pCap, pLabel, pHit);
+  pepperJar.add(pFill, pGlass, pCapSide, pCapTop, pLabel, pHit);
   trays.set('pepper', pepperJar);
   group.add(pepperJar);
 
-  // --- Fiery Satay Chili Oil Jar ("Hũ Sa Tế") with Little Spoon ---
+  // --- Clear Glass Satay Chili Oil Jar ("Hũ Sa Tế ỚT") with Curved Metal Spoon ---
   const sateJar = new THREE.Group();
   sateJar.position.set(1.38, COUNTER_Y, 0.01);
-  const sBody = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.052, 0.055, 0.125, 16),
-    new THREE.MeshStandardMaterial({ color: 0xc93416, roughness: 0.24, emissive: 0x5c1104, emissiveIntensity: 0.15 }),
-  );
-  sBody.position.y = 0.062;
-  sBody.castShadow = true;
-  const sRim = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.008, 8, 16), steelMat);
+  const sFill = new THREE.Mesh(new THREE.CylinderGeometry(0.047, 0.050, 0.095, 18), assets.sateOilMat);
+  sFill.position.y = 0.051;
+  const sGlass = new THREE.Mesh(new THREE.CylinderGeometry(0.053, 0.056, 0.125, 18), glassMat);
+  sGlass.position.y = 0.063;
+  sGlass.castShadow = true;
+  const sRim = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.007, 8, 18), steelMat);
   sRim.rotation.x = Math.PI / 2;
   sRim.position.y = 0.126;
-  const sSpoon = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.13, 6), steelMat);
-  sSpoon.position.set(0.02, 0.14, 0.01);
-  sSpoon.rotation.z = -0.38;
+  const sLabel = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.0552, 0.0572, 0.050, 18, 1, true),
+    assets.sateLabelMat,
+  );
+  sLabel.position.y = 0.055;
+  sLabel.rotation.y = Math.PI;
+  // Steel tasting spoon (stem + curved oval scoop dipping into chili oil)
+  const spoonGrp = new THREE.Group();
+  spoonGrp.position.set(0.014, 0.088, 0.005);
+  spoonGrp.rotation.z = -0.38;
+  const spoonStem = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0055, 0.145, 8), steelMat);
+  spoonStem.position.y = 0.068;
+  const spoonBowl = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 8, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5), steelMat);
+  spoonBowl.scale.set(0.85, 0.45, 1.25);
+  spoonGrp.add(spoonStem, spoonBowl);
   const sHit = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.24, 10), new THREE.MeshBasicMaterial({ visible: false }));
   sHit.position.y = 0.11;
   sHit.userData = { action: 'ingredient', ingredientId: 'sate' };
-  sateJar.add(sBody, sRim, sSpoon, sHit);
+  sateJar.add(sFill, sGlass, sRim, sLabel, spoonGrp, sHit);
   trays.set('sate', sateJar);
   group.add(sateJar);
 

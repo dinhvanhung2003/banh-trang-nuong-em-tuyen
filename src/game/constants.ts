@@ -1,5 +1,7 @@
 import type { IngredientDef, IngredientId, UpgradeDef } from './types';
 
+export const MAX_EGGS_PER_PAPER = 5;
+
 export const INGREDIENTS: IngredientDef[] = [
   {
     id: 'egg',
@@ -11,7 +13,7 @@ export const INGREDIENTS: IngredientDef[] = [
     unlockDay: 1,
     priceBonus: 5000,
     hotkey: '1',
-    hint: 'Đập trứng & khuấy đều',
+    hint: 'Đập 1 hoặc nhiều trứng, kéo để tráng đều',
     minCount: 1,
   },
   {

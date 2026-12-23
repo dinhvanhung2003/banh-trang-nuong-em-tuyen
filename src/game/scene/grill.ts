@@ -4,10 +4,12 @@ import {
   COOK_GOLDEN_END,
   COOK_GOLDEN_START,
   INGREDIENTS,
+  MAX_EGGS_PER_PAPER,
 } from '../constants';
 import { createGlowSprite, createSmokeSprite } from '../textures';
 import type { IngredientId } from '../types';
 import { COUNTER_Y } from './environment';
+import { getIngredientAssets } from './ingredientVisuals';
 
 const PAPER_RADIUS = 0.31;
 const TEX_SIZE = 512;
@@ -35,19 +37,10 @@ export class RicePaperCooking {
   private lastToastStep = -1;
   private oilSpots: { x: number; y: number; r: number }[] = [];
   private eggDrops: { x: number; y: number }[] = [];
-  private hasEgg = false;
-  private eggYolkMesh: THREE.Mesh;
+  private eggYolks: { mesh: THREE.Mesh; spread: number; x: number; z: number }[] = [];
   private toppingMeshes: THREE.Object3D[] = [];
 
-  // Shared micro-geometries for lush appetizing 3D toppings
-  private static geoScallion = new THREE.CylinderGeometry(0.022, 0.022, 0.014, 9);
-  private static geoSausage = new THREE.CylinderGeometry(0.042, 0.042, 0.016, 14);
-  private static geoPork = new THREE.DodecahedronGeometry(0.017, 0);
-  private static geoBeef = new THREE.BoxGeometry(0.052, 0.008, 0.014);
-  private static geoCorn = new THREE.SphereGeometry(0.016, 8, 6);
-  private static geoShrimp = new THREE.TorusGeometry(0.024, 0.011, 7, 12, Math.PI * 1.45);
-  private static geoCheese = new THREE.BoxGeometry(0.038, 0.018, 0.034);
-  private static geoFloss = new THREE.DodecahedronGeometry(0.028, 1);
+  private static geoYolk = new THREE.SphereGeometry(0.048, 16, 12);
 
   constructor() {
     this.canvas = document.createElement('canvas');
@@ -88,22 +81,6 @@ export class RicePaperCooking {
     this.toppingsGroup.position.y = 0.015;
     this.root.add(this.toppingsGroup);
 
-    // 3D glossy cracked egg yolk mound (shrinks/blends smoothly as you spread it!)
-    this.eggYolkMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(0.052, 16, 12),
-      new THREE.MeshStandardMaterial({
-        color: 0xffb703,
-        roughness: 0.14,
-        metalness: 0.05,
-        emissive: 0xff8800,
-        emissiveIntensity: 0.12,
-      }),
-    );
-    this.eggYolkMesh.scale.set(1, 0.45, 1);
-    this.eggYolkMesh.position.y = 0.02;
-    this.eggYolkMesh.visible = false;
-    this.toppingsGroup.add(this.eggYolkMesh);
-
     // Invisible forgiving click/drag hit disc
     this.hitMesh = new THREE.Mesh(
       new THREE.CylinderGeometry(PAPER_RADIUS + 0.06, PAPER_RADIUS + 0.06, 0.08, 24),
@@ -126,9 +103,11 @@ export class RicePaperCooking {
     this.lastToastStep = -1;
     this.oilSpots = [];
     this.eggDrops = [];
-    this.hasEgg = false;
-    this.eggYolkMesh.visible = false;
-    this.eggYolkMesh.scale.set(1, 0.42, 1);
+
+    for (const y of this.eggYolks) {
+      this.toppingsGroup.remove(y.mesh);
+    }
+    this.eggYolks = [];
 
     for (const m of this.toppingMeshes) {
       this.toppingsGroup.remove(m);
@@ -140,24 +119,53 @@ export class RicePaperCooking {
     this.redrawSurface(true);
   }
 
-  public addEgg(localX: number, localZ: number): void {
-    const cx = localToTex(localX);
-    const cy = localToTex(localZ);
-    if (!this.hasEgg) {
-      this.hasEgg = true;
-      this.counts.egg = 1;
-      this.eggYolkMesh.visible = true;
-      this.eggYolkMesh.position.set(localX * 0.4, 0.018, localZ * 0.4);
-      this.eggSpread = Math.max(this.eggSpread, 0.25);
-    } else {
+  /**
+   * Cracks another egg onto the rice paper (up to MAX_EGGS_PER_PAPER).
+   * Returns true if a fresh egg was cracked, or false when already at max (spreads instead).
+   */
+  public addEgg(localX: number, localZ: number): boolean {
+    if (this.counts.egg >= MAX_EGGS_PER_PAPER) {
       this.spreadEgg(localX, localZ);
+      return false;
     }
+
+    const maxYolkR = PAPER_RADIUS * 0.62;
+    const r = Math.hypot(localX, localZ);
+    let yx = localX;
+    let yz = localZ;
+    if (r > maxYolkR) {
+      yx = (yx / r) * maxYolkR;
+      yz = (yz / r) * maxYolkR;
+    }
+
+    // Offset slightly if tapped on top of an existing yolk so multiple yolks stay distinct
+    if (this.eggYolks.some((y) => Math.hypot(yx - y.x, yz - y.z) < 0.062)) {
+      const ang = this.eggYolks.length * 2.39996 + 0.45;
+      const offsetR = Math.min(maxYolkR, 0.072 + Math.floor(this.eggYolks.length / 3) * 0.042);
+      yx = Math.cos(ang) * offsetR;
+      yz = Math.sin(ang) * offsetR;
+    }
+
+    const yolkMesh = new THREE.Mesh(RicePaperCooking.geoYolk, getIngredientAssets().eggYolkMat);
+    yolkMesh.scale.set(1, 0.45, 1);
+    yolkMesh.position.set(yx, 0.018 + this.eggYolks.length * 0.0015, yz);
+    this.toppingsGroup.add(yolkMesh);
+    this.eggYolks.push({ mesh: yolkMesh, spread: 0.14, x: yx, z: yz });
+
+    this.counts.egg += 1;
+    this.eggSpread = this.counts.egg === 1
+      ? Math.max(this.eggSpread, 0.22)
+      : Math.max(0.22, this.eggSpread * 0.85);
+
+    const cx = localToTex(yx);
+    const cy = localToTex(yz);
     this.eggDrops.push({ x: cx, y: cy });
     this.redrawSurface(false);
+    return true;
   }
 
   public spreadEgg(localX: number, localZ: number): void {
-    if (!this.hasEgg) {
+    if (this.counts.egg === 0) {
       this.addEgg(localX, localZ);
       return;
     }
@@ -168,17 +176,21 @@ export class RicePaperCooking {
     if (prev && Math.hypot(cx - prev.x, cy - prev.y) < 12) return;
     this.eggDrops.push({ x: cx, y: cy });
     this.eggSpread = Math.min(1, this.eggSpread + 0.09);
-    // Flatten yolk mound as egg mixes smoothly across rice paper
-    const flat = 1 - this.eggSpread * 0.78;
-    this.eggYolkMesh.scale.set(1 + this.eggSpread * 0.4, Math.max(0.08, 0.42 * flat), 1 + this.eggSpread * 0.4);
-    if (this.eggSpread > 0.85) this.eggYolkMesh.visible = false;
+
+    // Flatten nearby egg yolks smoothly as player swirls across the rice paper
+    for (const y of this.eggYolks) {
+      const dist = Math.hypot(localX - y.x, localZ - y.z);
+      y.spread = Math.min(1, y.spread + (dist < 0.16 ? 0.24 : 0.08));
+      const flat = 1 - y.spread * 0.78;
+      y.mesh.scale.set(1 + y.spread * 0.42, Math.max(0.08, 0.44 * flat), 1 + y.spread * 0.42);
+      if (y.spread > 0.85) y.mesh.visible = false;
+    }
     this.redrawSurface(false);
   }
 
   public addTopping(id: IngredientId, localX: number, localZ: number): boolean {
     if (id === 'egg') {
-      this.addEgg(localX, localZ);
-      return true;
+      return this.addEgg(localX, localZ);
     }
 
     // Clamp cleanly inside rice paper circle
@@ -219,47 +231,45 @@ export class RicePaperCooking {
     }
 
     if (id === 'pepper' || id === 'sate') {
+      const assets = getIngredientAssets();
       const cx = localToTex(x);
       const cy = localToTex(z);
       const tctx = this.toastCtx;
       if (id === 'pepper') {
-        for (let k = 0; k < 28; k++) {
+        for (let k = 0; k < 30; k++) {
           const ang = Math.random() * Math.PI * 2;
           const dist = Math.random() * 44;
-          tctx.fillStyle = Math.random() > 0.35 ? 'rgba(38, 30, 24, 0.88)' : 'rgba(130, 118, 106, 0.8)';
+          tctx.fillStyle = Math.random() > 0.35 ? 'rgba(38, 30, 24, 0.90)' : 'rgba(155, 142, 126, 0.85)';
           tctx.beginPath();
-          tctx.arc(cx + Math.cos(ang) * dist, cy + Math.sin(ang) * dist, 2 + Math.random() * 2.2, 0, Math.PI * 2);
+          tctx.arc(cx + Math.cos(ang) * dist, cy + Math.sin(ang) * dist, 1.8 + Math.random() * 2.2, 0, Math.PI * 2);
           tctx.fill();
         }
-        const speckMat = new THREE.MeshStandardMaterial({ color: 0x332b24, roughness: 0.85 });
-        for (let k = 0; k < 5; k++) {
-          const sp = new THREE.Mesh(new THREE.DodecahedronGeometry(0.007, 0), speckMat);
+        for (let k = 0; k < 6; k++) {
+          const sp = assets.createPiece('pepper');
           sp.position.set(x + (Math.random() - 0.5) * 0.11, 0.017, z + (Math.random() - 0.5) * 0.11);
           this.toppingsGroup.add(sp);
           this.toppingMeshes.push(sp);
         }
       } else {
-        // Rich fiery orange-red satay chili oil brush + crushed chili seeds
+        // Glistening translucent crimson chili-oil sheen + crushed garlic & chili seeds
         tctx.save();
-        tctx.fillStyle = 'rgba(220, 62, 18, 0.42)';
+        const oilG = tctx.createRadialGradient(cx, cy, 4, cx, cy, 44);
+        oilG.addColorStop(0, 'rgba(218, 52, 16, 0.56)');
+        oilG.addColorStop(0.65, 'rgba(235, 86, 20, 0.34)');
+        oilG.addColorStop(1, 'rgba(235, 86, 20, 0)');
+        tctx.fillStyle = oilG;
         tctx.beginPath();
-        tctx.ellipse(cx, cy, 42, 24, Math.random() * Math.PI, 0, Math.PI * 2);
+        tctx.arc(cx, cy, 44, 0, Math.PI * 2);
         tctx.fill();
-        for (let k = 0; k < 18; k++) {
+        for (let k = 0; k < 20; k++) {
           const ang = Math.random() * Math.PI * 2;
-          const dist = Math.random() * 36;
-          tctx.fillStyle = k % 3 === 0 ? '#facc15' : '#b91c1c';
-          tctx.fillRect(cx + Math.cos(ang) * dist, cy + Math.sin(ang) * dist, 4.5, 3.5);
+          const dist = Math.random() * 34;
+          tctx.fillStyle = k % 4 === 0 ? '#fde68a' : k % 3 === 0 ? '#facc15' : '#991b1b';
+          tctx.fillRect(cx + Math.cos(ang) * dist, cy + Math.sin(ang) * dist, 4.2, 3.2);
         }
         tctx.restore();
-        const chiliMat = new THREE.MeshStandardMaterial({
-          color: 0xd93818,
-          roughness: 0.25,
-          emissive: 0x6b1204,
-          emissiveIntensity: 0.2,
-        });
-        for (let k = 0; k < 4; k++) {
-          const flake = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.006, 0.016), chiliMat);
+        for (let k = 0; k < 5; k++) {
+          const flake = assets.createPiece('sate');
           flake.position.set(x + (Math.random() - 0.5) * 0.10, 0.018, z + (Math.random() - 0.5) * 0.10);
           flake.rotation.y = Math.random() * Math.PI;
           this.toppingsGroup.add(flake);
@@ -270,7 +280,8 @@ export class RicePaperCooking {
       return true;
     }
 
-    // Add 1-3 tactile chunky 3D pieces per sprinkle tap
+    const assets = getIngredientAssets();
+    // Add 1-3 realistic 3D pieces per sprinkle tap
     const pieces = id === 'sausage' ? 1 : id === 'pork' || id === 'beef' || id === 'corn' ? 3 : 2;
     for (let i = 0; i < pieces; i++) {
       const jitterR = i === 0 ? 0.028 : 0.072;
@@ -283,13 +294,19 @@ export class RicePaperCooking {
         pz = (pz / pr) * maxR;
       }
 
-      const m = this.createToppingPiece(id);
+      const m = assets.createPiece(id);
+      if (id === 'shrimp') {
+        m.scale.multiplyScalar(1.18);
+      }
       m.position.set(px, 0.012 + Math.random() * 0.012, pz);
       m.rotation.set(
         (Math.random() - 0.5) * 0.18,
         Math.random() * Math.PI * 2,
         (Math.random() - 0.5) * 0.18,
       );
+      if (m.userData.isCheese) {
+        m.userData.baseScale = m.scale.clone();
+      }
       this.toppingsGroup.add(m);
       this.toppingMeshes.push(m);
 
@@ -338,96 +355,6 @@ export class RicePaperCooking {
     this.redrawSurface(false);
   }
 
-  private createToppingPiece(id: IngredientId): THREE.Object3D {
-    switch (id) {
-      case 'scallion': {
-        const g = new THREE.Mesh(
-          RicePaperCooking.geoScallion,
-          new THREE.MeshStandardMaterial({ color: 0x45bd3c, roughness: 0.42 }),
-        );
-        g.scale.set(1, 0.8 + Math.random() * 0.4, 0.75 + Math.random() * 0.4);
-        return g;
-      }
-      case 'sausage': {
-        const grp = new THREE.Group();
-        const outer = new THREE.Mesh(
-          RicePaperCooking.geoSausage,
-          new THREE.MeshStandardMaterial({ color: 0xc22b2b, roughness: 0.42 }),
-        );
-        const inner = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.034, 0.034, 0.019, 14),
-          new THREE.MeshStandardMaterial({ color: 0xf7a494, roughness: 0.36 }),
-        );
-        grp.add(outer, inner);
-        return grp;
-      }
-      case 'pork': {
-        const m = new THREE.Mesh(
-          RicePaperCooking.geoPork,
-          new THREE.MeshStandardMaterial({
-            color: Math.random() > 0.45 ? 0xa35035 : 0xb86240,
-            roughness: 0.65,
-          }),
-        );
-        m.scale.set(1.0 + Math.random() * 0.4, 0.72, 0.9 + Math.random() * 0.4);
-        return m;
-      }
-      case 'beef': {
-        const grp = new THREE.Group();
-        const m1 = new THREE.Mesh(
-          RicePaperCooking.geoBeef,
-          new THREE.MeshStandardMaterial({
-            color: Math.random() > 0.4 ? 0x8f221b : 0xab2e24,
-            roughness: 0.74,
-          }),
-        );
-        m1.scale.set(0.85 + Math.random() * 0.4, 1, 0.9 + Math.random() * 0.3);
-        grp.add(m1);
-        return grp;
-      }
-      case 'corn': {
-        const m = new THREE.Mesh(
-          RicePaperCooking.geoCorn,
-          new THREE.MeshStandardMaterial({
-            color: Math.random() > 0.35 ? 0xffd43b : 0xfab005,
-            roughness: 0.32,
-          }),
-        );
-        m.scale.set(1.05, 0.72, 0.9);
-        return m;
-      }
-      case 'shrimp': {
-        return new THREE.Mesh(
-          RicePaperCooking.geoShrimp,
-          new THREE.MeshStandardMaterial({ color: 0xf27355, roughness: 0.58 }),
-        );
-      }
-      case 'cheese': {
-        const m = new THREE.Mesh(
-          RicePaperCooking.geoCheese,
-          new THREE.MeshStandardMaterial({
-            color: 0xffdf5c,
-            roughness: 0.25,
-            emissive: 0xd99b00,
-            emissiveIntensity: 0.08,
-          }),
-        );
-        m.scale.set(0.85 + Math.random() * 0.4, 0.7 + Math.random() * 0.4, 0.85 + Math.random() * 0.4);
-        return m;
-      }
-      case 'floss': {
-        const m = new THREE.Mesh(
-          RicePaperCooking.geoFloss,
-          new THREE.MeshStandardMaterial({ color: 0xd99a4e, roughness: 0.9 }),
-        );
-        m.scale.set(1.2 + Math.random() * 0.4, 0.55, 0.85 + Math.random() * 0.4);
-        return m;
-      }
-      default:
-        return new THREE.Group();
-    }
-  }
-
   public rotateStep(): void {
     this.targetSpin += Math.PI * 0.55;
     this.evenness = Math.min(1, this.evenness + 0.22);
@@ -440,10 +367,19 @@ export class RicePaperCooking {
 
     if (this.foldAmount < 0.01) {
       this.cookProgress += dt * cookRate;
-      // Gently puff & soften cheese cubes when hot
+      // Gently puff rice paper & soften melting cheese cubes when sizzling hot!
       if (this.cookProgress > 0.35 && this.toppingMeshes.length > 0) {
         const warmth = Math.min(1, (this.cookProgress - 0.35) / 0.5);
         this.mesh.position.y = Math.sin(performance.now() * 0.008) * 0.0018 * warmth;
+        for (const m of this.toppingMeshes) {
+          if (m.userData.isCheese && m.userData.baseScale instanceof THREE.Vector3) {
+            const bs = m.userData.baseScale;
+            const melt = Math.min(1, (this.cookProgress - 0.38) / 0.45);
+            if (melt > 0) {
+              m.scale.set(bs.x * (1 + melt * 0.35), bs.y * (1 - melt * 0.52), bs.z * (1 + melt * 0.35));
+            }
+          }
+        }
       }
       const step = Math.floor(this.cookProgress * 28);
       if (step !== this.lastToastStep) {
@@ -599,24 +535,46 @@ export class RicePaperCooking {
       }
     }
 
-    // 4. Glossy golden egg spread swirls!
-    if (this.hasEgg && this.eggDrops.length > 0) {
+    // 4. Realistic translucent pearly egg-white halo & glossy golden yolk swirls!
+    if (this.counts.egg > 0 && this.eggDrops.length > 0) {
+      const eggLayers = Math.min(4, this.counts.egg);
       ctx.save();
-      ctx.fillStyle = p > 0.85 ? 'rgba(205, 138, 36, 0.86)' : 'rgba(255, 210, 68, 0.85)';
+
+      // Translucent/pearly outer albumen ring turning opaque cream-white when cooked
+      const cookedWhiteAlpha = Math.min(0.74, 0.26 + p * 0.52);
+      for (const d of this.eggDrops) {
+        const wr = 58 + this.eggSpread * 42 + (eggLayers - 1) * 10;
+        const wg = ctx.createRadialGradient(d.x, d.y, wr * 0.32, d.x, d.y, wr);
+        wg.addColorStop(0, `rgba(255, 248, 224, ${cookedWhiteAlpha})`);
+        wg.addColorStop(0.78, `rgba(255, 245, 210, ${cookedWhiteAlpha * 0.65})`);
+        wg.addColorStop(1, 'rgba(255, 245, 210, 0)');
+        ctx.fillStyle = wg;
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, wr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.fillStyle =
+        p > 0.85
+          ? `rgba(205, 138, 36, ${Math.min(0.95, 0.80 + eggLayers * 0.04)})`
+          : eggLayers >= 2
+            ? 'rgba(255, 198, 42, 0.92)'
+            : 'rgba(255, 210, 68, 0.85)';
       ctx.beginPath();
       for (const d of this.eggDrops) {
-        const r = 46 + this.eggSpread * 38;
+        const r = 44 + this.eggSpread * 36 + (eggLayers - 1) * 10;
         ctx.moveTo(d.x + r, d.y);
         ctx.arc(d.x, d.y, r, 0, Math.PI * 2);
       }
       ctx.fill();
 
-      // Lighter cooked egg-white streaks
-      ctx.fillStyle = 'rgba(255, 246, 200, 0.42)';
-      for (let i = 0; i < Math.min(8, this.eggDrops.length); i++) {
+      // Lighter cooked egg-white streaks & golden lace highlights
+      ctx.fillStyle = eggLayers >= 2 ? 'rgba(255, 246, 196, 0.54)' : 'rgba(255, 248, 206, 0.44)';
+      const maxStreaks = Math.min(8 + eggLayers * 3, this.eggDrops.length);
+      for (let i = 0; i < maxStreaks; i++) {
         const d = this.eggDrops[i];
         ctx.beginPath();
-        ctx.ellipse(d.x + 12, d.y - 8, 28, 16, i * 0.7, 0, Math.PI * 2);
+        ctx.ellipse(d.x + 12, d.y - 8, 28 + eggLayers * 2, 16 + eggLayers * 2, i * 0.7, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();

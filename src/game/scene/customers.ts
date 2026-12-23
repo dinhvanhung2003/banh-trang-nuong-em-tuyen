@@ -18,6 +18,7 @@ export interface CustomerEntity {
   slotIndex: number;
   name: string;
   required: IngredientId[];
+  requiredCounts: Partial<Record<IngredientId, number>>;
   matched: Partial<Record<IngredientId, boolean>>;
   patience: number;
   maxPatience: number;
@@ -375,6 +376,7 @@ export function createCustomerEntity(
   maxPatience: number,
   isVip: boolean,
   allowVehicle = true,
+  requiredCounts: Partial<Record<IngredientId, number>> = {},
 ): CustomerEntity {
   const fromLeft = id % 2 === 0;
   const ageGroup = detectAgeGroup(name);
@@ -459,6 +461,7 @@ export function createCustomerEntity(
     slotIndex,
     name,
     required,
+    requiredCounts,
     matched: {},
     patience: maxPatience,
     maxPatience,

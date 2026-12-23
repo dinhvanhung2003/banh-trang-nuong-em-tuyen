@@ -24,6 +24,7 @@ import {
   HAPPY_PHRASES,
   INGREDIENT_MAP,
   LOW_PATIENCE_CHATTER,
+  MAX_EGGS_PER_PAPER,
   MID_PATIENCE_CHATTER,
   OK_PHRASES,
   pickRandomLine,
@@ -888,11 +889,16 @@ export class GameEngine {
     return false;
   }
 
+  private getRequiredIngredientCount(customer: CustomerEntity, id: IngredientId): number {
+    if (id === 'egg') return customer.requiredCounts.egg ?? 1;
+    return INGREDIENT_MAP[id].category === 'sauce' ? 1 : 2;
+  }
+
   private evaluateOrderMatch(grill: GrillStation, customer: CustomerEntity) {
     let matchedCount = 0;
     const req = customer.required;
     for (const id of req) {
-      const need = id === 'egg' || INGREDIENT_MAP[id].category === 'sauce' ? 1 : 2;
+      const need = this.getRequiredIngredientCount(customer, id);
       if ((grill.paper.counts[id] || 0) >= need) {
         matchedCount++;
       }
@@ -908,6 +914,7 @@ export class GameEngine {
     const evalRes = this.evaluateOrderMatch(grill, customer);
     const perfect = evalRes.matchRatio >= 0.99 && evalRes.isGolden && !evalRes.isBurnt;
     const good = evalRes.matchRatio >= 0.65 && !evalRes.isBurnt;
+    const extraEggs = Math.max(0, (grill.paper.counts.egg || 0) - (customer.requiredCounts.egg ?? 1));
 
     let pay = customer.price;
     let tip = 0;
@@ -926,7 +933,9 @@ export class GameEngine {
       this.perfectCount += 1;
       tip = 5000 + Math.min(this.combo, 5) * 2000 + (customer.isVip ? 8000 : 0);
       if (this.upgrades.lanterns) tip = Math.round(tip * 1.25);
-      reaction = pickRandomLine(HAPPY_PHRASES);
+      reaction = extraEggs > 0 && Math.random() < 0.65
+        ? 'Nhiều trứng béo ngậy ngon xỉu!'
+        : pickRandomLine(HAPPY_PHRASES);
       color = '#ffe066';
       this.rating = Math.min(5.0, this.rating + 0.08);
     } else if (good) {
@@ -942,6 +951,10 @@ export class GameEngine {
       reaction = pickRandomLine(WRONG_PHRASES);
       color = '#ffb07c';
       this.rating = Math.max(2.0, this.rating - 0.1);
+    }
+
+    if (!evalRes.isBurnt && extraEggs > 0) {
+      tip += extraEggs * 4000;
     }
 
     const totalGain = Math.round((pay + tip) / 1000) * 1000;
@@ -1203,7 +1216,16 @@ export class GameEngine {
     const sauces = unlocked.filter((i) => INGREDIENT_MAP[i].category === 'sauce');
 
     const isVip = this.day >= 2 && Math.random() < 0.22;
+    const allowMultiEgg = this.servedCount >= 1 || this.customers.length > 0;
+    const eggNeed = !allowMultiEgg
+      ? 1
+      : isVip
+        ? (this.day >= 2 && Math.random() < 0.22 ? 3 : Math.random() < 0.62 ? 2 : 1)
+        : Math.random() < 0.28
+          ? 2
+          : 1;
     const req: IngredientId[] = ['egg'];
+    const reqCounts: Partial<Record<IngredientId, number>> = { egg: eggNeed };
     const numToppings = isVip
       ? Math.min(3, toppings.length)
       : Math.min(toppings.length, this.day === 1 ? 1 + (Math.random() > 0.45 ? 1 : 0) : 2);
@@ -1219,7 +1241,8 @@ export class GameEngine {
 
     let price = BASE_PRICE + (this.upgrades.premiumSauce ? 8000 : 0);
     req.forEach((id) => {
-      price += INGREDIENT_MAP[id].priceBonus;
+      const qty = id === 'egg' ? eggNeed : 1;
+      price += INGREDIENT_MAP[id].priceBonus * qty;
     });
     if (isVip) price = Math.round(price * 1.25);
 
@@ -1235,6 +1258,8 @@ export class GameEngine {
       price,
       maxPatience,
       isVip,
+      true,
+      reqCounts,
     );
     this.customers.push(entity);
     this.scene.add(entity.group);
@@ -1456,6 +1481,7 @@ export class GameEngine {
         this.tryPlacePaperOnEmptyGrill(idx);
       } else if (this.activeTool !== 'none' && this.activeTool !== 'paper' && this.activeTool !== 'tongs') {
         this.applyIngredientAtHit(g, this.activeTool, hit.point, false);
+        this.lastDragSprinkle = performance.now();
       } else {
         // Quick tap on cooking paper rotates it lightly for even toasting!
         g.paper.rotateStep();
@@ -1647,15 +1673,31 @@ export class GameEngine {
   ): void {
     const local = grill.paper.root.worldToLocal(worldPoint.clone());
     if (id === 'egg') {
-      const hadEgg = grill.paper.counts.egg > 0;
-      if (isDrag || hadEgg) {
-        grill.paper.spreadEgg(local.x, local.z);
-        if (Math.random() > 0.45) sound.playSwirl();
+      if (isDrag) {
+        if (grill.paper.counts.egg === 0) {
+          grill.paper.addEgg(local.x, local.z);
+          sound.playEggCrack();
+          this.spawnParticleBurst(worldPoint, 0xffe066, 6);
+        } else {
+          grill.paper.spreadEgg(local.x, local.z);
+          if (Math.random() > 0.45) sound.playSwirl();
+        }
       } else {
-        grill.paper.addEgg(local.x, local.z);
-        sound.playEggCrack();
-        this.spawnParticleBurst(worldPoint, 0xffe066, 6);
-        this.statusTip = 'Kéo nhẹ chuột trên bánh để tráng đều trứng!';
+        const cracked = grill.paper.addEgg(local.x, local.z);
+        if (cracked) {
+          sound.playEggCrack();
+          this.spawnParticleBurst(worldPoint, 0xffe066, 6);
+          const count = grill.paper.counts.egg;
+          this.statusTip =
+            count === 1
+              ? 'Đã đập 1 trứng! Chạm thêm để đập nhiều trứng hoặc kéo để tráng đều!'
+              : count >= MAX_EGGS_PER_PAPER
+                ? `Đã đập tối đa ${MAX_EGGS_PER_PAPER} quả trứng! Kéo nhẹ để tráng đều hoặc thêm nhân!`
+                : `Đã đập ${count} quả trứng! Chạm thêm trứng hoặc kéo để tráng đều!`;
+        } else {
+          sound.playSwirl();
+          this.statusTip = `Đã đủ ${MAX_EGGS_PER_PAPER} quả trứng rồi! Kéo nhẹ để tráng đều hoặc thêm nhân!`;
+        }
       }
       return;
     }
@@ -1788,7 +1830,11 @@ export class GameEngine {
         c.waitAction = 'wave_order';
         c.actionTimer = 2.4;
         c.quoteTimer = 4.2 + Math.random() * 2.0;
-        c.speechLine = pickRandomLine(RIDER_ARRIVING_GREETINGS);
+        const eggNeed = c.requiredCounts.egg ?? 1;
+        c.speechLine =
+          eggNeed >= 2 && Math.random() < 0.78
+            ? `Cho phần ${eggNeed} trứng béo ngậy mang đi nha em!`
+            : pickRandomLine(RIDER_ARRIVING_GREETINGS);
       } else {
         const dir = dx > 0 ? 1 : -1;
         const step = Math.min(dist, speed * dt);
@@ -1963,7 +2009,11 @@ export class GameEngine {
         c.waitAction = 'wave_order';
         c.actionTimer = 2.4;
         c.quoteTimer = 4.2 + Math.random() * 2.0;
-        c.speechLine = pickRandomLine(ARRIVING_GREETINGS);
+        const eggNeed = c.requiredCounts.egg ?? 1;
+        c.speechLine =
+          eggNeed >= 2 && Math.random() < 0.78
+            ? `Em Tuyền ơi cho phần ${eggNeed} trứng béo ngậy nha!`
+            : pickRandomLine(ARRIVING_GREETINGS);
       } else {
         const speed = 2.35 * dt;
         c.group.position.x += (dx / dist) * Math.min(speed, dist);
@@ -2384,7 +2434,7 @@ export class GameEngine {
         const matched: Partial<Record<IngredientId, boolean>> = {};
         if (activeGrill?.hasPaper) {
           c.required.forEach((id) => {
-            const need = id === 'egg' || INGREDIENT_MAP[id].category === 'sauce' ? 1 : 2;
+            const need = this.getRequiredIngredientCount(c, id);
             matched[id] = (activeGrill.paper.counts[id] || 0) >= need;
           });
         }
@@ -2392,6 +2442,7 @@ export class GameEngine {
           id: c.id,
           name: c.name,
           required: c.required,
+          requiredCounts: { ...c.requiredCounts },
           matched,
           patience: c.maxPatience > 0 ? c.patience / c.maxPatience : 1,
           maxPatience: c.maxPatience,

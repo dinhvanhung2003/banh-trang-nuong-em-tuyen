@@ -118,6 +118,7 @@ export interface CustomerOrderSnapshot {
   id: number;
   name: string;
   required: IngredientId[];
+  requiredCounts: Partial<Record<IngredientId, number>>;
   matched: Partial<Record<IngredientId, boolean>>;
   patience: number; // 0..1
   maxPatience: number;
