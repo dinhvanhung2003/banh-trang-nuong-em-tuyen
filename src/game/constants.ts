@@ -167,6 +167,67 @@ export const CUSTOMER_NAMES = [
   'Bé Sóc',
 ];
 
+export const ARRIVING_GREETINGS = [
+  'Em Tuyền ơi cho một cái giòn rụm nha!',
+  'Chào em, nay quán đông vui quá ha!',
+  'Đi ngang thấy thơm nức mũi luôn á!',
+  'Cho anh một phần chuẩn vị quán hẻm nhé!',
+  'Nay có Cậu Vàng giữ xe giùm nữa hả em?',
+  'Mới ghé Phở Anh Hai xong qua tráng miệng nè!',
+  'Em ơi làm giúp phần nóng hổi nha!',
+  'Nghe đồn bánh tráng em Tuyền đỉnh nhất xóm!',
+];
+
+export const WAITING_CHATTER = [
+  'Trứng tráng đều nhìn đã con mắt ghê...',
+  'Mùi bơ hành bay thơm cả con phố luôn!',
+  'Cậu Vàng mông tròn dễ thương xỉu á!',
+  'Từ từ nướng cho giòn nha em, anh không vội!',
+  'Chiều hóng gió ngồi ăn bánh tráng là nhất!',
+  'Lần nào đi làm về cũng phải ghé làm một cái.',
+  'Rắc thêm miếng topping nhìn hấp dẫn quá trời!',
+  'Tương ớt rim nhà làm thơm lừng luôn ha em?',
+  'Gió chiều mát rượi, đứng đây ngửi mùi thôi đã đói!',
+  'Đợi xíu ăn nóng giòn mới đã cái nư!',
+];
+
+export const GOLDEN_CHATTER = [
+  'Ôi vàng giòn rụm rồi kìa em Tuyền ơi!',
+  'Nhìn viền bánh cong giòn thấy thèm quá trời!',
+  'Chín vàng đều tăm tắp luôn, giao luôn đi em!',
+  'Thơm phức rồi đó em ơi, gấp lại thôi!',
+];
+
+export const BURNING_CHATTER = [
+  'Ê khoan em ơi! Hình như hơi khét rồi kìa!',
+  'Ui khói lên kìa, coi chừng cháy bánh đó!',
+  'Quá lửa xíu rồi em Tuyền ơi, lẹ tay!',
+  'Thấy hơi đen mép rồi đó nha!',
+];
+
+export const DOG_CHATTER = [
+  'Cậu Vàng ơi, lại đây chú nựng cái coi!',
+  'Cậu Vàng ngoan ghê ta, đứng canh quán giỏi dữ!',
+  'Ủa Cậu Vàng nhìn gì đó, đói bụng hả cưng?',
+  'Nhìn Cậu Vàng vẫy đuôi cưng muốn xỉu!',
+];
+
+export const MID_PATIENCE_CHATTER = [
+  'Sắp xong chưa em ơi, bụng đánh trống rồi nè!',
+  'Nhanh nhẹ giùm xíu nha em, bạn đang chờ ngoài ngõ!',
+  'Hơi đói rồi á em Tuyền ơi...',
+  'Cho mình sớm xíu nhé, thơm quá chịu hết nổi!',
+  'Xíu nữa kịp không em ơi?',
+];
+
+export const LOW_PATIENCE_CHATTER = [
+  'Trời ơi lâu quá rồi em Tuyền ơi!!',
+  'Chờ muốn rụng hai chân luôn rồi nè!',
+  'Nhanh giùm đi bạn ơi, sắp trễ giờ rồi!!',
+  'Đứng nãy giờ đói hoa cả mắt rồi á!',
+  'Gấp lẹ giúp cái em ơi!',
+];
+
 export const HAPPY_PHRASES = [
   'Ngon bá cháy!',
   'Giòn rụm luôn á!',
@@ -175,6 +236,8 @@ export const HAPPY_PHRASES = [
   'Chuẩn vị quán hẻm!',
   'Cậu Vàng dễ thương xỉu!',
   'Cho 10 điểm không nói nhiều!',
+  'Quá đã cái nư luôn!',
+  'Mai rủ cả xóm sang ủng hộ tiếp!',
 ];
 
 export const OK_PHRASES = [
@@ -182,19 +245,38 @@ export const OK_PHRASES = [
   'Ăn tạm ổn áp rồi!',
   'Cảm ơn quán nhé!',
   'Chúc buôn may bán đắt!',
+  'Okila, ăn nóng cho giòn!',
+  'Nhìn cũng hấp dẫn phết!',
 ];
 
 export const WRONG_PHRASES = [
   'Ủa thiếu topping rồi...',
-  'Hơi khét nhẹ nha bạn!',
   'Khoan... không giống order lắm!',
+  'Hình như quên bỏ món này hả em?',
+  'Chưa đúng ý lắm nhưng thôi tạm ăn...',
+];
+
+export const BURNT_PHRASES = [
+  'Hơi khét nhẹ nha bạn!',
+  'Ôi cháy đen mép luôn rồi trời...',
+  'Đắng nghét luôn em Tuyền ơi!',
+  'Bị quá lửa rồi, lần sau để ý nha!',
 ];
 
 export const ANGRY_PHRASES = [
   'Chờ lâu quá rồi!',
-  'Hẹn hôm khác nha...',
-  'Thôi đi về vậy!',
+  'Đợi mỏi cổ luôn á, thôi bái bai!',
+  'Chậm quá trời, qua ăn Phở Anh Hai đây!',
+  'Quên tui luôn hả trời? Đi về nha!',
+  'Thôi hẹn hôm khác vậy!',
 ];
+
+export function pickRandomLine(list: string[], avoid?: string): string {
+  if (list.length <= 1) return list[0] ?? '';
+  const pool = avoid ? list.filter((s) => s !== avoid) : list;
+  const src = pool.length > 0 ? pool : list;
+  return src[Math.floor(Math.random() * src.length)];
+}
 
 export function formatVND(amount: number): string {
   const rounded = Math.round(amount / 1000) * 1000;

@@ -3,6 +3,14 @@ import type { IngredientId } from '../types';
 import { buildRealisticHuman } from './human';
 
 export type CustomerState = 'walking_in' | 'waiting' | 'happy' | 'angry' | 'leaving';
+export type CustomerWaitAction =
+  | 'idle'
+  | 'look_grill'
+  | 'wave_order'
+  | 'look_dog'
+  | 'check_watch'
+  | 'tap_foot'
+  | 'stretch';
 
 export interface CustomerEntity {
   id: number;
@@ -17,6 +25,13 @@ export interface CustomerEntity {
   state: CustomerState;
   stateTimer: number;
   reactionText: string;
+  speechLine: string;
+  waitAction: CustomerWaitAction;
+  actionTimer: number;
+  quoteTimer: number;
+  greetWaveTimer: number;
+  angryLeave: boolean;
+  heldBag: THREE.Group;
   group: THREE.Group;
   headGroup: THREE.Group;
   armL: THREE.Group;
@@ -87,6 +102,29 @@ export function createCustomerEntity(
 
   rig.group.position.set(fromLeft ? -6.8 : 6.8, 0, targetZ - 0.1);
 
+  // Cute craft paper snack bag held in customer's right hand once served!
+  const heldBag = new THREE.Group();
+  const bagBody = new THREE.Mesh(
+    new THREE.BoxGeometry(0.16, 0.20, 0.08),
+    new THREE.MeshStandardMaterial({ color: 0xd9b382, roughness: 0.82 }),
+  );
+  const bagCrest = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.07, 0.07, 0.03, 12, 1, false, 0, Math.PI),
+    new THREE.MeshStandardMaterial({ color: 0xe8ab4f, roughness: 0.6 }),
+  );
+  bagCrest.rotation.z = Math.PI / 2;
+  bagCrest.position.y = 0.095;
+  const bagStamp = new THREE.Mesh(
+    new THREE.CircleGeometry(0.035, 12),
+    new THREE.MeshBasicMaterial({ color: 0xb83227 }),
+  );
+  bagStamp.position.z = 0.042;
+  heldBag.add(bagBody, bagCrest, bagStamp);
+  heldBag.position.set(0.01, -0.27, 0.05);
+  heldBag.rotation.set(0.25, -0.2, 0.1);
+  heldBag.visible = false;
+  rig.elbowR.add(heldBag);
+
   return {
     id,
     slotIndex,
@@ -100,6 +138,13 @@ export function createCustomerEntity(
     state: 'walking_in',
     stateTimer: 0,
     reactionText: '',
+    speechLine: '',
+    waitAction: 'idle',
+    actionTimer: 1.5,
+    quoteTimer: 3.5 + Math.random() * 2,
+    greetWaveTimer: 0,
+    angryLeave: false,
+    heldBag,
     group: rig.group,
     headGroup: rig.head,
     armL: rig.armL,

@@ -334,6 +334,7 @@ export class HudOverlay {
                 <span>${order.name}${order.isVip ? ' <span class="vip-tag">VIP</span>' : ''}</span>
                 <span>${formatVND(order.price)}</span>
               </div>
+              ${order.speechLine ? `<div class="order-quote">“${order.speechLine}”</div>` : ''}
               <div class="order-icons">${chips}</div>
               ${
                 snap.mode === 'shift'

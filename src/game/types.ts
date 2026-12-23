@@ -84,6 +84,7 @@ export interface CustomerOrderSnapshot {
   maxPatience: number;
   state: 'walking_in' | 'waiting' | 'happy' | 'angry' | 'leaving';
   reactionText: string;
+  speechLine: string;
   price: number;
   isVip: boolean;
   screenPos: { x: number; y: number; visible: boolean };

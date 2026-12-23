@@ -2,23 +2,32 @@ import * as THREE from 'three';
 import { sound } from './audio';
 import {
   ANGRY_PHRASES,
+  ARRIVING_GREETINGS,
   BASE_PRICE,
+  BURNING_CHATTER,
+  BURNT_PHRASES,
   COOK_BURNT,
   COOK_GOLDEN_END,
   COOK_GOLDEN_START,
   COOK_MIN_SERVE,
   CUSTOMER_NAMES,
   DAY_DURATION_SEC,
+  DOG_CHATTER,
   formatVND,
   getUnlockedIngredients,
+  GOLDEN_CHATTER,
   HAPPY_PHRASES,
   INGREDIENT_MAP,
+  LOW_PATIENCE_CHATTER,
+  MID_PATIENCE_CHATTER,
   OK_PHRASES,
+  pickRandomLine,
   UPGRADES,
+  WAITING_CHATTER,
   WRONG_PHRASES,
 } from './constants';
 import { Corgi, insideCart } from './scene/corgi';
-import { createCustomerEntity, type CustomerEntity } from './scene/customers';
+import { createCustomerEntity, type CustomerEntity, type CustomerWaitAction } from './scene/customers';
 import { buildEnvironment, COUNTER_Y, type StallEnvironment } from './scene/environment';
 import { GrillStation } from './scene/grill';
 import { buildCounterProps, type CounterProps } from './scene/ingredients';
@@ -258,6 +267,8 @@ export class GameEngine {
     const showcase = createCustomerEntity(99, 1, 'Bạn Linh', ['egg', 'scallion', 'chili'], 25000, 999, false);
     showcase.group.position.set(0, 0, -1.62);
     showcase.state = 'waiting';
+    showcase.speechLine = ARRIVING_GREETINGS[0];
+    showcase.waitAction = 'look_grill';
     this.customers.push(showcase);
     this.scene.add(showcase.group);
 
@@ -658,7 +669,7 @@ export class GameEngine {
     if (evalRes.isBurnt) {
       pay = Math.round(pay * 0.35);
       this.combo = 0;
-      reaction = WRONG_PHRASES[1];
+      reaction = pickRandomLine(BURNT_PHRASES);
       color = '#ff8a80';
       this.rating = Math.max(2.0, this.rating - 0.18);
     } else if (perfect) {
@@ -667,20 +678,20 @@ export class GameEngine {
       this.perfectCount += 1;
       tip = 5000 + Math.min(this.combo, 5) * 2000 + (customer.isVip ? 8000 : 0);
       if (this.upgrades.lanterns) tip = Math.round(tip * 1.25);
-      reaction = HAPPY_PHRASES[Math.floor(Math.random() * HAPPY_PHRASES.length)];
+      reaction = pickRandomLine(HAPPY_PHRASES);
       color = '#ffe066';
       this.rating = Math.min(5.0, this.rating + 0.08);
     } else if (good) {
       this.combo += 1;
       this.bestCombo = Math.max(this.bestCombo, this.combo);
       tip = this.upgrades.lanterns ? 3000 : 2000;
-      reaction = OK_PHRASES[Math.floor(Math.random() * OK_PHRASES.length)];
+      reaction = pickRandomLine(OK_PHRASES);
       color = '#a9f59d';
       this.rating = Math.min(5.0, this.rating + 0.03);
     } else {
       pay = Math.round(pay * 0.55);
       this.combo = 0;
-      reaction = WRONG_PHRASES[0];
+      reaction = pickRandomLine(WRONG_PHRASES);
       color = '#ffb07c';
       this.rating = Math.max(2.0, this.rating - 0.1);
     }
@@ -718,8 +729,10 @@ export class GameEngine {
 
     // Customer celebrates & reacts!
     customer.state = evalRes.isBurnt ? 'angry' : 'happy';
-    customer.stateTimer = 1.65;
+    customer.angryLeave = evalRes.isBurnt;
+    customer.stateTimer = 1.9;
     customer.reactionText = reaction;
+    customer.speechLine = reaction;
     customer.bubbleScale = 1.25;
 
     const popupPos = customer.group.position.clone();
@@ -1272,6 +1285,268 @@ export class GameEngine {
     this.emitHud();
   }
 
+  private pickCustomerSpeech(c: CustomerEntity, patRatio: number, corgiNear: boolean): string {
+    const selG = this.grills[this.selectedGrill];
+    const gStatus = selG?.hasPaper ? selG.paper.getStatus() : 'empty';
+    if (patRatio < 0.26) return pickRandomLine(LOW_PATIENCE_CHATTER, c.speechLine);
+    if (gStatus === 'burning' && Math.random() < 0.85) return pickRandomLine(BURNING_CHATTER, c.speechLine);
+    if (patRatio < 0.54) return pickRandomLine(MID_PATIENCE_CHATTER, c.speechLine);
+    if (gStatus === 'golden' && Math.random() < 0.72) return pickRandomLine(GOLDEN_CHATTER, c.speechLine);
+    if (corgiNear && Math.random() < 0.65) return pickRandomLine(DOG_CHATTER, c.speechLine);
+    return pickRandomLine(WAITING_CHATTER, c.speechLine);
+  }
+
+  private chooseWaitAction(c: CustomerEntity, patRatio: number, corgiNear: boolean): CustomerWaitAction {
+    if (patRatio < 0.26) return Math.random() < 0.62 ? 'tap_foot' : 'check_watch';
+    if (patRatio < 0.54) return Math.random() < 0.55 ? 'check_watch' : Math.random() < 0.5 ? 'tap_foot' : 'look_grill';
+    if (corgiNear && Math.random() < 0.6) return 'look_dog';
+    const pool: CustomerWaitAction[] = ['look_grill', 'look_grill', 'idle', 'stretch', 'wave_order'];
+    const filtered = pool.filter((a) => a !== c.waitAction);
+    return filtered[Math.floor(Math.random() * filtered.length)] ?? 'look_grill';
+  }
+
+  private updateCustomer(c: CustomerEntity, dt: number): boolean {
+    c.walkPhase += dt * (c.angryLeave ? 8.8 : 7.4);
+
+    // Natural eye blink
+    c.blinkTimer -= dt;
+    if (c.blinkTimer <= 0) c.blinkTimer = 2.6 + Math.random() * 2.5;
+    const blinking = c.blinkTimer < 0.12;
+    c.eyeL.scale.y = blinking ? 0.15 : 1;
+    c.eyeR.scale.y = blinking ? 0.15 : 1;
+
+    const k = Math.min(1, dt * 8);
+    const lerpTo = (cur: number, dst: number) => cur + (dst - cur) * k;
+    const t = this.elapsed + c.id * 1.13;
+
+    if (c.state === 'walking_in') {
+      const dx = c.targetX - c.group.position.x;
+      const dz = c.targetZ - c.group.position.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 0.05) {
+        c.group.position.set(c.targetX, 0, c.targetZ);
+        c.state = 'waiting';
+        c.bubbleScale = 0.01;
+        c.greetWaveTimer = 0.9;
+        c.waitAction = 'wave_order';
+        c.actionTimer = 2.4;
+        c.quoteTimer = 4.2 + Math.random() * 2.0;
+        c.speechLine = pickRandomLine(ARRIVING_GREETINGS);
+      } else {
+        const speed = 2.35 * dt;
+        c.group.position.x += (dx / dist) * Math.min(speed, dist);
+        c.group.position.z += (dz / dist) * Math.min(speed, dist);
+        c.group.position.y = Math.abs(Math.sin(c.walkPhase)) * 0.032;
+        c.group.rotation.y = lerpTo(c.group.rotation.y, Math.atan2(dx, dz) * 0.48, );
+        c.group.rotation.x = lerpTo(c.group.rotation.x, 0);
+        const sw = Math.sin(c.walkPhase) * 0.5;
+        c.legL.rotation.x = sw;
+        c.legR.rotation.x = -sw;
+        c.kneeL.rotation.x = Math.max(0, Math.sin(c.walkPhase + 0.6)) * 0.6;
+        c.kneeR.rotation.x = Math.max(0, -Math.sin(c.walkPhase + 0.6)) * 0.6;
+        c.armL.rotation.x = -sw * 0.7;
+        c.armR.rotation.x = sw * 0.7;
+        c.elbowL.rotation.x = -0.25;
+        c.elbowR.rotation.x = -0.25;
+      }
+      return false;
+    }
+
+    if (c.state === 'waiting') {
+      const patRatio = c.maxPatience > 0 ? c.patience / c.maxPatience : 1;
+      const corgiDist = this.corgi.group.position.distanceTo(c.group.position);
+      const corgiNear = corgiDist < 2.65;
+
+      c.greetWaveTimer = Math.max(0, c.greetWaveTimer - dt);
+      c.actionTimer -= dt;
+      if (c.actionTimer <= 0 && c.greetWaveTimer <= 0) {
+        c.waitAction = this.chooseWaitAction(c, patRatio, corgiNear);
+        c.actionTimer = 2.2 + Math.random() * 1.9;
+      }
+
+      // Context-aware multi-line dialogue rotation
+      const selG = this.grills[this.selectedGrill];
+      const gStatus = selG?.hasPaper ? selG.paper.getStatus() : 'empty';
+      if (gStatus === 'burning' && c.quoteTimer > 1.2) c.quoteTimer = 1.1;
+      c.quoteTimer -= dt;
+      if (c.quoteTimer <= 0 && this.phase === 'playing') {
+        c.speechLine = this.pickCustomerSpeech(c, patRatio, corgiNear);
+        c.quoteTimer = 4.2 + Math.random() * 2.2;
+      }
+
+      // Compute detailed upper-body / limb pose per waiting action
+      let bodyX = 0;
+      let bodyY = 0;
+      let headX = Math.sin(t * 1.3) * 0.03;
+      let headY = 0;
+      const headZ = Math.sin(t * 1.4) * 0.035;
+      let armLX = 0;
+      let armLZ = 0.05;
+      let armRX = 0;
+      let armRZ = -0.05;
+      let elbowLX = -0.24;
+      let elbowRX = -0.24;
+      let legRX = 0;
+      let kneeRX = 0;
+
+      if (c.waitAction === 'wave_order') {
+        armRX = -0.82 + Math.sin(t * 7.2) * 0.16;
+        armRZ = -0.18;
+        elbowRX = -0.85 + Math.sin(t * 7.2) * 0.12;
+        headX = Math.sin(t * 3.5) * 0.06;
+      } else if (c.waitAction === 'look_grill') {
+        const gx = selG ? selG.group.position.x : 0;
+        const lookAngle = THREE.MathUtils.clamp(Math.atan2(gx - c.group.position.x, 1.8), -0.55, 0.55);
+        bodyX = 0.055;
+        headX = 0.14 + Math.sin(t * 2.2) * 0.04;
+        headY = lookAngle;
+        armLX = -0.25;
+        elbowLX = -0.68;
+        armRX = -0.28;
+        elbowRX = -0.72;
+      } else if (c.waitAction === 'look_dog') {
+        const dogPos = this.corgi.group.position;
+        const ang = THREE.MathUtils.clamp(
+          Math.atan2(dogPos.x - c.group.position.x, Math.max(0.5, dogPos.z - c.group.position.z + 1.8)),
+          -0.65,
+          0.65,
+        );
+        bodyY = ang * 0.45;
+        bodyX = 0.07;
+        headY = ang * 0.6;
+        headX = 0.22;
+        armRX = -0.52 + Math.sin(t * 6.5) * 0.16;
+        elbowRX = -0.55;
+      } else if (c.waitAction === 'check_watch') {
+        armLX = -0.82;
+        armLZ = -0.35;
+        elbowLX = -1.25;
+        headX = 0.26;
+        headY = 0.36;
+        armRX = 0.04;
+        armRZ = -0.14;
+        elbowRX = -0.55;
+      } else if (c.waitAction === 'tap_foot') {
+        armLZ = 0.26;
+        armRZ = -0.26;
+        elbowLX = -0.95;
+        elbowRX = -0.95;
+        legRX = -0.12;
+        kneeRX = 0.22 + Math.abs(Math.sin(t * 9.5)) * 0.22;
+        headY = Math.sin(t * 3.8) * 0.12;
+      } else if (c.waitAction === 'stretch') {
+        const breathe = Math.sin(t * 1.9);
+        armLX = -0.18 + breathe * 0.12;
+        armRX = -0.18 + breathe * 0.12;
+        armLZ = 0.16;
+        armRZ = -0.16;
+        elbowLX = -0.45;
+        elbowRX = -0.45;
+        headX = -0.06 + breathe * 0.04;
+      } else {
+        // Track Em Tuyền if she walks nearby outside the counter!
+        if (this.viewMode !== 'counter' && this.vendorPos.distanceTo(c.group.position) < 4.2) {
+          const ang = Math.atan2(this.vendorPos.x - c.group.position.x, this.vendorPos.z - c.group.position.z);
+          headY = THREE.MathUtils.clamp(ang, -0.65, 0.65);
+        } else {
+          headY = Math.sin(t * 0.75) * 0.18;
+        }
+        elbowLX = -0.24 + Math.sin(t * 1.7) * 0.05;
+        elbowRX = -0.24 - Math.sin(t * 1.7) * 0.05;
+      }
+
+      c.group.position.y = Math.sin(t * 2.3) * 0.012;
+      c.group.rotation.x = lerpTo(c.group.rotation.x, bodyX);
+      c.group.rotation.y = lerpTo(c.group.rotation.y, bodyY);
+      c.headGroup.rotation.x = lerpTo(c.headGroup.rotation.x, headX);
+      c.headGroup.rotation.y = lerpTo(c.headGroup.rotation.y, headY);
+      c.headGroup.rotation.z = lerpTo(c.headGroup.rotation.z, headZ);
+      c.armL.rotation.x = lerpTo(c.armL.rotation.x, armLX);
+      c.armL.rotation.z = lerpTo(c.armL.rotation.z, armLZ);
+      c.armR.rotation.x = lerpTo(c.armR.rotation.x, armRX);
+      c.armR.rotation.z = lerpTo(c.armR.rotation.z, armRZ);
+      c.elbowL.rotation.x = lerpTo(c.elbowL.rotation.x, elbowLX);
+      c.elbowR.rotation.x = lerpTo(c.elbowR.rotation.x, elbowRX);
+      c.legL.rotation.x = lerpTo(c.legL.rotation.x, 0);
+      c.legR.rotation.x = lerpTo(c.legR.rotation.x, legRX);
+      c.kneeL.rotation.x = lerpTo(c.kneeL.rotation.x, 0);
+      c.kneeR.rotation.x = lerpTo(c.kneeR.rotation.x, kneeRX);
+      c.bubbleScale += (1 - c.bubbleScale) * Math.min(1, dt * 10);
+
+      if (this.phase === 'playing' && this.mode === 'shift') {
+        c.patience -= dt;
+        if (c.patience <= 0) {
+          c.patience = 0;
+          c.state = 'angry';
+          c.angryLeave = true;
+          c.stateTimer = 1.6;
+          c.reactionText = pickRandomLine(ANGRY_PHRASES);
+          c.speechLine = c.reactionText;
+          this.missedCount += 1;
+          this.combo = 0;
+          this.rating = Math.max(2.0, this.rating - 0.22);
+          sound.playError();
+        }
+      }
+      return false;
+    }
+
+    if (c.state === 'happy' || c.state === 'angry') {
+      c.stateTimer -= dt;
+      c.group.rotation.x = lerpTo(c.group.rotation.x, c.state === 'happy' ? -0.03 : 0.04);
+      if (c.state === 'happy') {
+        c.group.position.y = Math.abs(Math.sin(t * 9.5)) * 0.085;
+        c.armL.rotation.z = 0.72 + Math.sin(t * 12) * 0.24;
+        c.armL.rotation.x = lerpTo(c.armL.rotation.x, -0.35);
+        c.elbowL.rotation.x = lerpTo(c.elbowL.rotation.x, -0.75);
+        // Right hand lifts & admires the warm craft snack bag!
+        c.armR.rotation.x = lerpTo(c.armR.rotation.x, -0.68);
+        c.armR.rotation.z = lerpTo(c.armR.rotation.z, -0.18);
+        c.elbowR.rotation.x = lerpTo(c.elbowR.rotation.x, -1.08 + Math.sin(t * 7) * 0.08);
+        c.headGroup.rotation.x = Math.sin(t * 9) * 0.12;
+      } else {
+        c.headGroup.rotation.y = Math.sin(t * 18) * 0.24;
+        c.armL.rotation.z = lerpTo(c.armL.rotation.z, 0.36);
+        c.armR.rotation.z = lerpTo(c.armR.rotation.z, -0.36);
+        c.armL.rotation.x = lerpTo(c.armL.rotation.x, -0.45);
+        c.armR.rotation.x = lerpTo(c.armR.rotation.x, -0.45);
+        c.elbowL.rotation.x = lerpTo(c.elbowL.rotation.x, -1.05);
+        c.elbowR.rotation.x = lerpTo(c.elbowR.rotation.x, -1.05);
+      }
+      c.bubbleScale += (1 - c.bubbleScale) * Math.min(1, dt * 8);
+      if (c.stateTimer <= 0) {
+        c.state = 'leaving';
+        c.group.rotation.x = 0;
+        c.headGroup.rotation.set(0, 0, 0);
+        c.armL.rotation.z = 0.05;
+        c.armR.rotation.z = -0.05;
+      }
+      return false;
+    }
+
+    // Leaving down the street (happily carrying snack bag or stomping away)
+    const dir = c.id % 2 === 0 ? 1 : -1;
+    const walkSpeed = c.angryLeave ? 2.85 : 2.35;
+    c.group.position.x += dir * walkSpeed * dt;
+    c.group.position.y = Math.abs(Math.sin(c.walkPhase)) * 0.032;
+    c.group.rotation.y = lerpTo(c.group.rotation.y, dir * 1.15);
+    const sw = Math.sin(c.walkPhase) * 0.5;
+    c.legL.rotation.x = sw;
+    c.legR.rotation.x = -sw;
+    c.kneeL.rotation.x = Math.max(0, Math.sin(c.walkPhase + 0.6)) * 0.6;
+    c.kneeR.rotation.x = Math.max(0, -Math.sin(c.walkPhase + 0.6)) * 0.6;
+    c.armL.rotation.x = -sw * 0.72;
+    c.elbowL.rotation.x = -0.25;
+    if (c.heldBag.visible) {
+      c.armR.rotation.x = lerpTo(c.armR.rotation.x, -0.36 + Math.sin(c.walkPhase) * 0.08);
+      c.elbowR.rotation.x = lerpTo(c.elbowR.rotation.x, -1.05);
+    } else {
+      c.armR.rotation.x = sw * 0.72;
+      c.elbowR.rotation.x = -0.25;
+    }
+    return Math.abs(c.group.position.x) > 11.2;
+  }
+
   private loop = (): void => {
     this.rafId = requestAnimationFrame(this.loop);
     const dt = Math.min(this.clock.getDelta(), 0.05);
@@ -1404,114 +1679,22 @@ export class GameEngine {
       );
     }
 
-    // Update customers (walking, breathing, blinking, patience!)
+    // Update customers (walking, expressive waiting actions, multi-line dialogue, eating/leaving!)
     for (let i = this.customers.length - 1; i >= 0; i--) {
       const c = this.customers[i];
-      c.walkPhase += dt * 7.2;
-
-      // Blink eyes naturally
-      c.blinkTimer -= dt;
-      if (c.blinkTimer <= 0) {
-        c.blinkTimer = 2.6 + Math.random() * 2.5;
-      }
-      const blinking = c.blinkTimer < 0.12;
-      c.eyeL.scale.y = blinking ? 0.15 : 1;
-      c.eyeR.scale.y = blinking ? 0.15 : 1;
-
-      if (c.state === 'walking_in') {
-        const dx = c.targetX - c.group.position.x;
-        const dz = c.targetZ - c.group.position.z;
-        const dist = Math.hypot(dx, dz);
-        if (dist < 0.05) {
-          c.group.position.set(c.targetX, 0, c.targetZ);
-          c.group.rotation.y = 0;
-          c.legL.rotation.x = 0;
-          c.legR.rotation.x = 0;
-          c.kneeL.rotation.x = 0;
-          c.kneeR.rotation.x = 0;
-          c.armL.rotation.x = 0;
-          c.armR.rotation.x = 0;
-          c.elbowL.rotation.x = -0.18;
-          c.elbowR.rotation.x = -0.18;
-          c.state = 'waiting';
-          c.bubbleScale = 0.01;
-        } else {
-          const speed = 2.1 * dt;
-          c.group.position.x += (dx / dist) * Math.min(speed, dist);
-          c.group.position.z += (dz / dist) * Math.min(speed, dist);
-          c.group.position.y = Math.abs(Math.sin(c.walkPhase)) * 0.032;
-          c.group.rotation.y = Math.atan2(dx, dz) * 0.45;
-          const sw = Math.sin(c.walkPhase) * 0.5;
-          c.legL.rotation.x = sw;
-          c.legR.rotation.x = -sw;
-          c.kneeL.rotation.x = Math.max(0, Math.sin(c.walkPhase + 0.6)) * 0.6;
-          c.kneeR.rotation.x = Math.max(0, -Math.sin(c.walkPhase + 0.6)) * 0.6;
-          c.armL.rotation.x = -sw * 0.7;
-          c.armR.rotation.x = sw * 0.7;
-          c.elbowL.rotation.x = -0.25;
-          c.elbowR.rotation.x = -0.25;
-        }
-      } else if (c.state === 'waiting') {
-        c.group.position.y = Math.sin(this.elapsed * 2.3 + c.id) * 0.012;
-        c.headGroup.rotation.z = Math.sin(this.elapsed * 1.4 + c.id) * 0.035;
-        c.elbowL.rotation.x = -0.28 + Math.sin(this.elapsed * 1.8 + c.id) * 0.05;
-        c.elbowR.rotation.x = -0.28 - Math.sin(this.elapsed * 1.8 + c.id) * 0.05;
-        c.bubbleScale += (1 - c.bubbleScale) * Math.min(1, dt * 10);
-
-        if (this.phase === 'playing' && this.mode === 'shift') {
-          c.patience -= dt;
-          if (c.patience <= 0) {
-            c.patience = 0;
-            c.state = 'angry';
-            c.stateTimer = 1.4;
-            c.reactionText = ANGRY_PHRASES[Math.floor(Math.random() * ANGRY_PHRASES.length)];
-            this.missedCount += 1;
-            this.combo = 0;
-            this.rating = Math.max(2.0, this.rating - 0.22);
-            sound.playError();
-          }
-        }
-      } else if (c.state === 'happy' || c.state === 'angry') {
-        c.stateTimer -= dt;
-        if (c.state === 'happy') {
-          c.group.position.y = Math.abs(Math.sin(this.elapsed * 9.5)) * 0.09;
-          c.armL.rotation.z = 0.65 + Math.sin(this.elapsed * 12) * 0.25;
-          c.armR.rotation.z = -0.65 - Math.sin(this.elapsed * 12) * 0.25;
-          c.elbowL.rotation.x = -0.7;
-          c.elbowR.rotation.x = -0.7;
-        } else {
-          c.headGroup.rotation.y = Math.sin(this.elapsed * 18) * 0.2;
-        }
-        c.bubbleScale += (1 - c.bubbleScale) * Math.min(1, dt * 8);
-        if (c.stateTimer <= 0) {
-          c.state = 'leaving';
-          c.armL.rotation.z = 0.05;
-          c.armR.rotation.z = -0.05;
-        }
-      } else if (c.state === 'leaving') {
-        const dir = c.id % 2 === 0 ? 1 : -1;
-        c.group.position.x += dir * 2.4 * dt;
-        c.group.position.y = Math.abs(Math.sin(c.walkPhase)) * 0.032;
-        c.group.rotation.y = dir * 0.9;
-        const sw = Math.sin(c.walkPhase) * 0.5;
-        c.legL.rotation.x = sw;
-        c.legR.rotation.x = -sw;
-        c.kneeL.rotation.x = Math.max(0, Math.sin(c.walkPhase + 0.6)) * 0.6;
-        c.kneeR.rotation.x = Math.max(0, -Math.sin(c.walkPhase + 0.6)) * 0.6;
-        c.armL.rotation.x = -sw * 0.7;
-        c.armR.rotation.x = sw * 0.7;
-        if (Math.abs(c.group.position.x) > 10.5) {
-          this.scene.remove(c.group);
-          this.customers.splice(i, 1);
-        }
+      if (this.updateCustomer(c, dt)) {
+        this.scene.remove(c.group);
+        this.customers.splice(i, 1);
       }
     }
 
-    // Update flying craft paper bags
+    // Update flying craft paper bags (lands right in customer's hand!)
     for (let i = this.flyingBags.length - 1; i >= 0; i--) {
       const b = this.flyingBags[i];
       b.t += dt * 2.2;
       if (b.t >= 1) {
+        const cust = this.customers.find((cu) => cu.id === b.customerId);
+        if (cust && !cust.angryLeave) cust.heldBag.visible = true;
         this.scene.remove(b.mesh);
         this.flyingBags.splice(i, 1);
       } else {
@@ -1596,6 +1779,7 @@ export class GameEngine {
           maxPatience: c.maxPatience,
           state: c.state,
           reactionText: c.reactionText,
+          speechLine: c.speechLine,
           price: c.price,
           isVip: c.isVip,
           screenPos: this.projectToScreen(anchor),
