@@ -319,6 +319,14 @@ export const FAN_CHATTER = [
   'Trời chiều Sài Gòn đứng hóng gió xíu là mát ngay!',
 ];
 
+export const EATING_CHATTER = [
+  'Ngồi vỉa hè ăn bánh tráng nóng giòn đúng bài luôn!',
+  'Trứng béo với hành phi thơm nức, ngon bá cháy!',
+  'Gió chiều mát rượi, nhâm nhi bánh tráng chill hết nấc!',
+  'Cậu Vàng đừng nhìn chú ăn thèm nha cưng!',
+  'Chút nữa ăn xong làm thêm cái nữa mang về mới được!',
+];
+
 export const MID_PATIENCE_CHATTER = [
   'Sắp xong chưa em ơi, bụng đánh trống rồi nè!',
   'Nhanh nhẹ giùm xíu nha em, bạn đang chờ ngoài ngõ!',

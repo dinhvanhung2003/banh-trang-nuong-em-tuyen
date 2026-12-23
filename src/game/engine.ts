@@ -19,6 +19,7 @@ import {
   CUSTOMER_NAMES,
   DAY_DURATION_SEC,
   DOG_CHATTER,
+  EATING_CHATTER,
   FAN_CHATTER,
   formatVND,
   getUnlockedIngredients,
@@ -859,6 +860,9 @@ export class GameEngine {
   private clearCustomersAndOrders(): void {
     this.customers.forEach((c) => this.scene.remove(c.group));
     this.customers.length = 0;
+    this.env.dineSeats.forEach((s) => {
+      s.occupiedBy = null;
+    });
     this.flyingBags.forEach((b) => this.scene.remove(b.mesh));
     this.flyingBags.length = 0;
     this.pendingPayments = [];
@@ -1210,7 +1214,16 @@ export class GameEngine {
 
   private spawnCustomer(): void {
     const occupied = new Set(
-      this.customers.filter((c) => c.state !== 'leaving').map((c) => c.slotIndex),
+      this.customers
+        .filter(
+          (c) =>
+            c.state === 'walking_in' ||
+            c.state === 'waiting' ||
+            c.state === 'paying' ||
+            c.state === 'happy' ||
+            c.state === 'angry',
+        )
+        .map((c) => c.slotIndex),
     );
     const freeSlots = [1, 0, 2].filter((s) => !occupied.has(s));
     if (freeSlots.length === 0) return;
@@ -2045,7 +2058,25 @@ export class GameEngine {
     return Math.abs(c.group.position.x) > 18.0;
   }
 
-  private computeCustomerExpression(c: CustomerEntity): HumanExpression {
+  private pickFreeDineSeatIndex(nearX: number): number {
+    let bestIdx = -1;
+    let bestDist = Infinity;
+    this.env.dineSeats.forEach((s, idx) => {
+      if (s.occupiedBy !== null) return;
+      const d = Math.abs(s.x - nearX);
+      if (d < bestDist) {
+        bestDist = d;
+        bestIdx = idx;
+      }
+    });
+    return bestIdx;
+  }
+
+  private computeCustomerExpression(c: CustomerEntity, t: number): HumanExpression {
+    if (c.state === 'eating_seated') {
+      const bitePhase = (t * 0.72) % 1;
+      return bitePhase < 0.28 ? 'curious' : 'happy';
+    }
     if (c.state === 'happy') return 'happy';
     if (c.state === 'angry' || c.angryLeave) return 'angry';
     if (c.state === 'waiting') {
@@ -2084,9 +2115,12 @@ export class GameEngine {
     const lerpTo = (cur: number, dst: number) => cur + (dst - cur) * k;
     const t = this.elapsed + c.id * 1.13;
 
-    const expr = this.computeCustomerExpression(c);
+    const expr = this.computeCustomerExpression(c, t);
     c.expression = expr;
+    const bitePhase = (t * 0.72) % 1;
+    const chewing = c.state === 'eating_seated' && bitePhase >= 0.28 && bitePhase < 0.78;
     const isTalking =
+      chewing ||
       c.talkTimer > 0 ||
       (c.state === 'waiting' && c.waitAction === 'wave_order') ||
       (c.state === 'angry' && c.stateTimer > 0.6);
@@ -2333,18 +2367,124 @@ export class GameEngine {
       }
       c.bubbleScale += (1 - c.bubbleScale) * Math.min(1, dt * 8);
       if (c.stateTimer <= 0) {
-        c.state = 'leaving';
         c.group.rotation.x = 0;
         c.headGroup.rotation.set(0, 0, 0);
         c.armL.rotation.z = 0.05;
         c.armR.rotation.z = -0.05;
+        if (c.state === 'happy' && !c.angryLeave) {
+          const freeIdx = this.pickFreeDineSeatIndex(c.group.position.x);
+          const seatedCount = this.env.dineSeats.filter((s) => s.occupiedBy !== null).length;
+          if (freeIdx >= 0 && (seatedCount < 2 || Math.random() < 0.72)) {
+            this.env.dineSeats[freeIdx].occupiedBy = c.id;
+            c.seatIndex = freeIdx;
+            c.state = 'walking_to_seat';
+            c.speechLine = '';
+            return false;
+          }
+        }
+        c.state = 'leaving';
+      }
+      return false;
+    }
+
+    if (c.state === 'walking_to_seat') {
+      const seat = this.env.dineSeats[c.seatIndex];
+      if (!seat) {
+        c.state = 'leaving';
+        return false;
+      }
+      const needCorridor = Math.abs(seat.x - c.group.position.x) > 0.65;
+      const goalX = seat.x;
+      const goalZ = needCorridor ? -1.52 : seat.z;
+      const dx = goalX - c.group.position.x;
+      const dz = goalZ - c.group.position.z;
+      const dist = Math.hypot(dx, dz);
+      if (!needCorridor && dist < 0.06) {
+        c.group.position.set(seat.x, seat.y, seat.z);
+        c.state = 'eating_seated';
+        c.stateTimer = 10 + Math.random() * 5.5;
+        c.quoteTimer = 1.8 + Math.random() * 1.5;
+        c.heldBag.visible = false;
+        c.heldSnack.visible = true;
+        c.speechLine = pickRandomLine(EATING_CHATTER);
+        c.talkTimer = 1.4;
+        c.bubbleScale = 0.9;
+      } else {
+        const speed = 2.1 * dt;
+        c.group.position.x += (dx / dist) * Math.min(speed, dist);
+        c.group.position.z += (dz / dist) * Math.min(speed, dist);
+        c.group.position.y = Math.abs(Math.sin(c.walkPhase)) * 0.028;
+        c.group.rotation.y = lerpTo(c.group.rotation.y, Math.atan2(dx, dz));
+        const sw = Math.sin(c.walkPhase) * 0.45;
+        c.legL.rotation.x = sw;
+        c.legR.rotation.x = -sw;
+        c.kneeL.rotation.x = Math.max(0, Math.sin(c.walkPhase + 0.6)) * 0.55;
+        c.kneeR.rotation.x = Math.max(0, -Math.sin(c.walkPhase + 0.6)) * 0.55;
+        c.armL.rotation.x = -sw * 0.65;
+        c.armR.rotation.x = lerpTo(c.armR.rotation.x, -0.35 + Math.sin(c.walkPhase) * 0.08);
+        c.elbowL.rotation.x = -0.25;
+        c.elbowR.rotation.x = lerpTo(c.elbowR.rotation.x, -1.05);
+      }
+      return false;
+    }
+
+    if (c.state === 'eating_seated') {
+      const seat = this.env.dineSeats[c.seatIndex];
+      const seatYaw = seat?.yaw ?? 0;
+      c.stateTimer -= dt;
+      c.quoteTimer -= dt;
+      if (c.quoteTimer <= 0 && this.phase === 'playing') {
+        c.speechLine = pickRandomLine(EATING_CHATTER, c.speechLine);
+        c.talkTimer = 1.3;
+        c.quoteTimer = 4.6 + Math.random() * 2.5;
+      }
+
+      const takingBite = bitePhase < 0.28;
+      c.group.position.y = lerpTo(c.group.position.y, seat?.y ?? 0.02);
+      c.group.rotation.x = lerpTo(c.group.rotation.x, takingBite ? 0.08 : 0.02);
+      c.group.rotation.y = lerpTo(c.group.rotation.y, seatYaw);
+      c.bodyRoot.position.y = lerpTo(c.bodyRoot.position.y, -0.35);
+
+      c.legL.rotation.x = lerpTo(c.legL.rotation.x, -1.42);
+      c.legR.rotation.x = lerpTo(c.legR.rotation.x, -1.40);
+      c.legL.rotation.z = lerpTo(c.legL.rotation.z, 0.10);
+      c.legR.rotation.z = lerpTo(c.legR.rotation.z, -0.10);
+      c.kneeL.rotation.x = lerpTo(c.kneeL.rotation.x, 1.24);
+      c.kneeR.rotation.x = lerpTo(c.kneeR.rotation.x, 1.22);
+
+      // Raise folded bánh tráng to take a bite, then lower & chew joyfully!
+      c.armR.rotation.x = lerpTo(c.armR.rotation.x, takingBite ? -1.04 : -0.62);
+      c.armR.rotation.z = lerpTo(c.armR.rotation.z, takingBite ? 0.18 : -0.05);
+      c.elbowR.rotation.x = lerpTo(c.elbowR.rotation.x, takingBite ? -1.24 : -0.94);
+
+      const sipGesture = (t * 0.31) % 1 > 0.78;
+      c.armL.rotation.x = lerpTo(c.armL.rotation.x, sipGesture ? -0.78 : -0.42);
+      c.armL.rotation.z = lerpTo(c.armL.rotation.z, sipGesture ? -0.12 : 0.08);
+      c.elbowL.rotation.x = lerpTo(c.elbowL.rotation.x, sipGesture ? -0.92 : -0.68);
+
+      c.headGroup.rotation.x = lerpTo(c.headGroup.rotation.x, takingBite ? 0.16 : Math.sin(t * 2.2) * 0.06);
+      c.headGroup.rotation.y = lerpTo(c.headGroup.rotation.y, takingBite ? 0 : Math.sin(t * 0.75) * 0.28);
+      c.headGroup.rotation.z = lerpTo(c.headGroup.rotation.z, Math.sin(t * 1.4) * 0.04);
+      c.bubbleScale += (1 - c.bubbleScale) * Math.min(1, dt * 8);
+
+      if (c.stateTimer <= 0) {
+        if (seat && seat.occupiedBy === c.id) seat.occupiedBy = null;
+        c.heldSnack.visible = false;
+        c.state = 'leaving';
       }
       return false;
     }
 
     // Leaving down the street (happily carrying snack bag or stomping away)
-    const dir = c.id % 2 === 0 ? 1 : -1;
+    const dir = c.seatIndex >= 0 ? (c.group.position.x >= 0 ? 1 : -1) : c.id % 2 === 0 ? 1 : -1;
     const walkSpeed = c.angryLeave ? 2.85 : 2.35;
+    c.bodyRoot.position.y = lerpTo(c.bodyRoot.position.y, 0);
+    c.legL.rotation.z = lerpTo(c.legL.rotation.z, 0);
+    c.legR.rotation.z = lerpTo(c.legR.rotation.z, 0);
+    c.group.rotation.x = lerpTo(c.group.rotation.x, 0);
+    if (c.group.position.z > -1.58) {
+      c.group.position.z = lerpTo(c.group.position.z, -1.68);
+    }
     c.group.position.x += dir * walkSpeed * dt;
     c.group.position.y = Math.abs(Math.sin(c.walkPhase)) * 0.032;
     c.group.rotation.y = lerpTo(c.group.rotation.y, dir * 1.15);
@@ -2584,7 +2724,7 @@ export class GameEngine {
       .filter((c) => c.state !== 'leaving' && c.state !== 'walking_in')
       .map((c) => {
         const anchor = c.group.position.clone();
-        anchor.y += 1.76;
+        anchor.y += c.state === 'eating_seated' ? 1.42 : 1.76;
         const matched: Partial<Record<IngredientId, boolean>> = {};
         if (activeGrill?.hasPaper) {
           c.required.forEach((id) => {

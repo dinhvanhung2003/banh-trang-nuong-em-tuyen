@@ -2,7 +2,15 @@ import * as THREE from 'three';
 import type { IngredientId, PaymentKind } from '../types';
 import { buildRealisticHuman, type HumanAgeGroup, type HumanExpression, type HumanStyle } from './human';
 
-export type CustomerState = 'walking_in' | 'waiting' | 'paying' | 'happy' | 'angry' | 'leaving';
+export type CustomerState =
+  | 'walking_in'
+  | 'waiting'
+  | 'paying'
+  | 'happy'
+  | 'angry'
+  | 'walking_to_seat'
+  | 'eating_seated'
+  | 'leaving';
 export type CustomerVehicleType = 'none' | 'scooter' | 'bicycle';
 export type CustomerWaitAction =
   | 'idle'
@@ -45,9 +53,11 @@ export interface CustomerEntity {
   talkTimer: number;
   angryLeave: boolean;
   heldBag: THREE.Group;
+  heldSnack: THREE.Group;
   bagInVehicle: THREE.Group | null;
   heldCash: THREE.Mesh;
   heldPhone: THREE.Group;
+  seatIndex: number;
   group: THREE.Group;
   bodyRoot: THREE.Group;
   headGroup: THREE.Group;
@@ -256,6 +266,32 @@ function makeBagMesh(): THREE.Group {
   return g;
 }
 
+function makeFoldedSnackMesh(): THREE.Group {
+  const g = new THREE.Group();
+  const crust = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.092, 0.092, 0.022, 14, 1, false, 0, Math.PI),
+    new THREE.MeshStandardMaterial({ color: 0xe6a844, roughness: 0.56 }),
+  );
+  crust.rotation.z = Math.PI / 2;
+  const filling = new THREE.Mesh(
+    new THREE.BoxGeometry(0.022, 0.145, 0.018),
+    new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.42 }),
+  );
+  filling.position.set(0.004, 0, 0);
+  const chiliDot = new THREE.Mesh(
+    new THREE.SphereGeometry(0.014, 6, 6),
+    new THREE.MeshStandardMaterial({ color: 0xd92626, roughness: 0.3 }),
+  );
+  chiliDot.position.set(0.008, 0.025, 0.03);
+  const greenDot = new THREE.Mesh(
+    new THREE.SphereGeometry(0.012, 6, 6),
+    new THREE.MeshStandardMaterial({ color: 0x3eb837, roughness: 0.5 }),
+  );
+  greenDot.position.set(0.008, -0.025, 0.035);
+  g.add(crust, filling, chiliDot, greenDot);
+  return g;
+}
+
 function buildCustomerVehicle(
   type: Exclude<CustomerVehicleType, 'none'>,
   paintHex: number,
@@ -414,6 +450,12 @@ export function createCustomerEntity(
   heldBag.visible = false;
   rig.elbowR.add(heldBag);
 
+  const heldSnack = makeFoldedSnackMesh();
+  heldSnack.position.set(-0.01, -0.24, 0.075);
+  heldSnack.rotation.set(0.35, 0.25, -0.2);
+  heldSnack.visible = false;
+  rig.elbowR.add(heldSnack);
+
   // Payment props held out in left hand during checkout ('paying' state)
   const heldCash = new THREE.Mesh(
     new THREE.BoxGeometry(0.14, 0.004, 0.075),
@@ -495,9 +537,11 @@ export function createCustomerEntity(
     talkTimer: 0,
     angryLeave: false,
     heldBag,
+    heldSnack,
     bagInVehicle,
     heldCash,
     heldPhone,
+    seatIndex: -1,
     group: rig.group,
     bodyRoot: rig.bodyRoot,
     headGroup: rig.head,

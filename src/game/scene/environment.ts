@@ -17,9 +17,18 @@ import { buildNeighborhood, type BoxCollider } from './neighborhood';
 
 export const COUNTER_Y = 0.9;
 
+export interface DineSeat {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  occupiedBy: number | null;
+}
+
 export interface StallEnvironment {
   group: THREE.Group;
   colliders: BoxCollider[];
+  dineSeats: DineSeat[];
   skyMaterial: THREE.ShaderMaterial;
   sunLight: THREE.DirectionalLight;
   hemiLight: THREE.HemisphereLight;
@@ -424,10 +433,10 @@ export function buildEnvironment(scene: THREE.Scene): StallEnvironment {
   menuGroup.add(backLeg);
   group.add(menuGroup);
 
-  // --- Iconic Vietnamese Low Plastic Stools ("ghế nhựa") & Small Side Table + Condiments ---
-  const buildStool = (x: number, z: number, mat: THREE.Material, rot = 0) => {
+  // --- Iconic Vietnamese Low Plastic Stools ("ghế nhựa") & Side Tables with Trà Đá ---
+  const buildStool = (x: number, z: number, mat: THREE.Material, rot = 0, y = 0.02) => {
     const sg = new THREE.Group();
-    sg.position.set(x, 0, z);
+    sg.position.set(x, y, z);
     sg.rotation.y = rot;
     const seat = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.045, 0.32), mat);
     seat.position.y = 0.32;
@@ -442,38 +451,60 @@ export function buildEnvironment(scene: THREE.Scene): StallEnvironment {
     });
     return sg;
   };
-  group.add(buildStool(-2.15, -1.85, stoolMatRed, 0.3));
-  group.add(buildStool(-2.65, -2.25, stoolMatBlue, -0.25));
-  group.add(buildStool(2.35, -1.55, stoolMatBlue, 0.6));
-  group.add(buildStool(2.95, -2.0, stoolMatRed, -0.4));
 
-  // Small blue plastic table on sidewalk with tissue box & toothpick jar!
-  const tableG = new THREE.Group();
-  tableG.position.set(2.72, 0, -1.85);
-  tableG.rotation.y = 0.2;
-  const tblTop = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.04, 0.44), stoolMatBlue);
-  tblTop.position.y = 0.48;
-  tblTop.castShadow = true;
-  tblTop.receiveShadow = true;
-  tableG.add(tblTop);
-  [[-0.24, -0.17], [0.24, -0.17], [-0.24, 0.17], [0.24, 0.17]].forEach(([lx, lz]) => {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.48, 0.04), stoolMatBlue);
-    leg.position.set(lx, 0.24, lz);
-    tableG.add(leg);
+  const teaCupMat = new THREE.MeshStandardMaterial({
+    color: 0xd9a74a,
+    roughness: 0.18,
+    transparent: true,
+    opacity: 0.85,
   });
-  // Tissue box & toothpick jar ("hũ tăm") on the side table!
-  const tissueBox = new THREE.Mesh(
-    new THREE.BoxGeometry(0.14, 0.08, 0.10),
-    new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.5 }),
-  );
-  tissueBox.position.set(-0.12, 0.54, 0.04);
-  const toothpickJar = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.032, 0.035, 0.09, 12),
-    new THREE.MeshStandardMaterial({ color: 0xd93838, roughness: 0.4 }),
-  );
-  toothpickJar.position.set(0.12, 0.545, -0.05);
-  tableG.add(tissueBox, toothpickJar);
-  group.add(tableG);
+  const buildSideTable = (x: number, z: number, mat: THREE.Material, rotY: number) => {
+    const tg = new THREE.Group();
+    tg.position.set(x, 0.02, z);
+    tg.rotation.y = rotY;
+    const tblTop = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.04, 0.44), mat);
+    tblTop.position.y = 0.48;
+    tblTop.castShadow = true;
+    tblTop.receiveShadow = true;
+    tg.add(tblTop);
+    [[-0.24, -0.17], [0.24, -0.17], [-0.24, 0.17], [0.24, 0.17]].forEach(([lx, lz]) => {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.48, 0.04), mat);
+      leg.position.set(lx, 0.24, lz);
+      tg.add(leg);
+    });
+    // Tissue box, toothpick jar & 2 glasses of iced tea ("ly trà đá")
+    const tissueBox = new THREE.Mesh(
+      new THREE.BoxGeometry(0.14, 0.08, 0.10),
+      new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.5 }),
+    );
+    tissueBox.position.set(-0.14, 0.54, 0.04);
+    const toothpickJar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.032, 0.035, 0.09, 12),
+      new THREE.MeshStandardMaterial({ color: 0xd93838, roughness: 0.4 }),
+    );
+    toothpickJar.position.set(0.02, 0.545, -0.08);
+    const cup1 = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.028, 0.09, 10), teaCupMat);
+    cup1.position.set(0.16, 0.545, 0.06);
+    const cup2 = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.028, 0.09, 10), teaCupMat);
+    cup2.position.set(0.18, 0.545, -0.08);
+    tg.add(tissueBox, toothpickJar, cup1, cup2);
+    group.add(tg);
+  };
+
+  // Front-Right & Front-Left patio dining tables + stools in clear view of counter camera
+  buildSideTable(2.86, -0.78, stoolMatBlue, 0.12);
+  buildSideTable(-3.28, -0.78, stoolMatRed, -0.14);
+
+  const dineSeats: DineSeat[] = [
+    { x: 2.46, y: 0.02, z: -1.22, yaw: 0.42, occupiedBy: null },
+    { x: 3.24, y: 0.02, z: -1.18, yaw: -0.42, occupiedBy: null },
+    { x: -3.62, y: 0.02, z: -1.20, yaw: 0.46, occupiedBy: null },
+    { x: -2.92, y: 0.02, z: -1.28, yaw: -0.35, occupiedBy: null },
+  ];
+  group.add(buildStool(dineSeats[0].x, dineSeats[0].z, stoolMatBlue, dineSeats[0].yaw, 0.02));
+  group.add(buildStool(dineSeats[1].x, dineSeats[1].z, stoolMatRed, dineSeats[1].yaw, 0.02));
+  group.add(buildStool(dineSeats[2].x, dineSeats[2].z, stoolMatRed, dineSeats[2].yaw, 0.02));
+  group.add(buildStool(dineSeats[3].x, dineSeats[3].z, stoolMatBlue, dineSeats[3].yaw, 0.02));
 
   // --- Raised Topping Rack behind the grill (`z = -0.39`) ---
   const rack = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.055, 0.34), matWoodWarm);
@@ -813,6 +844,7 @@ export function buildEnvironment(scene: THREE.Scene): StallEnvironment {
   return {
     group,
     colliders,
+    dineSeats,
     skyMaterial,
     sunLight,
     hemiLight,

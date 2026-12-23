@@ -472,6 +472,17 @@ button:disabled {
   background: #fff5f5;
   border-color: #e03131;
 }
+.order-bubble.eating {
+  min-width: 110px;
+  max-width: 175px;
+  padding: 5px 9px;
+  border-color: #f59f00;
+  background: rgba(255, 249, 232, 0.94);
+}
+.order-bubble.eating::after {
+  background: rgba(255, 249, 232, 0.94);
+  border-color: #f59f00;
+}
 
 /* ==================== GRILL COOK GAUGE (never blocks rice paper clicks!) ==================== */
 .grill-badge {

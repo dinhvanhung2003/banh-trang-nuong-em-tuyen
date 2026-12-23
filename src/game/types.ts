@@ -122,7 +122,7 @@ export interface CustomerOrderSnapshot {
   matched: Partial<Record<IngredientId, boolean>>;
   patience: number; // 0..1
   maxPatience: number;
-  state: 'walking_in' | 'waiting' | 'paying' | 'happy' | 'angry' | 'leaving';
+  state: 'walking_in' | 'waiting' | 'paying' | 'happy' | 'angry' | 'walking_to_seat' | 'eating_seated' | 'leaving';
   paymentKind?: PaymentKind;
   reactionText: string;
   speechLine: string;

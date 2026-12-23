@@ -495,16 +495,26 @@ export class HudOverlay {
         const left = Math.round(order.screenPos.x);
         const top = Math.round(order.screenPos.y);
         const scale = Math.max(0.05, order.bubbleScale).toFixed(2);
+        if (order.state === 'walking_to_seat') continue;
+
         const cls = [
           'order-bubble',
           order.isVip ? 'vip' : '',
           order.state === 'happy' ? 'happy' : '',
           order.state === 'angry' ? 'angry' : '',
+          order.state === 'eating_seated' ? 'eating' : '',
         ]
           .filter(Boolean)
           .join(' ');
 
-        if (order.state === 'happy' || order.state === 'angry') {
+        if (order.state === 'eating_seated') {
+          const line = order.speechLine || '😋 Ngon giòn bá cháy!';
+          bHtml += `
+            <div class="${cls}" style="left:${left}px;top:${top}px;transform:translate(-50%,-100%) scale(${(Math.max(0.05, order.bubbleScale) * 0.88).toFixed(2)})">
+              <div class="order-quote" style="margin:0">🍽️ <b>${order.name}:</b> “${line}”</div>
+            </div>
+          `;
+        } else if (order.state === 'happy' || order.state === 'angry') {
           bHtml += `
             <div class="${cls}" style="left:${left}px;top:${top}px;transform:translate(-50%,-100%) scale(${scale})">
               <div class="reaction-pill">${order.reactionText}</div>
