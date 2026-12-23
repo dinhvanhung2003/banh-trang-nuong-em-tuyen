@@ -41,7 +41,13 @@ import {
   WRONG_PHRASES,
 } from './constants';
 import { Corgi, insideCart } from './scene/corgi';
-import { createCustomerEntity, type CustomerEntity, type CustomerWaitAction } from './scene/customers';
+import {
+  createCustomerEntity,
+  createPasserbyNpc,
+  type CustomerEntity,
+  type CustomerWaitAction,
+  type PasserbyNpc,
+} from './scene/customers';
 import { buildEnvironment, COUNTER_Y, type StallEnvironment } from './scene/environment';
 import { GrillStation } from './scene/grill';
 import { applyHumanExpression, type HumanExpression } from './scene/human';
@@ -113,7 +119,10 @@ export class GameEngine {
   private mouseParallaxX = 0;
   private mouseParallaxY = 0;
   private nextCustomerId = 1;
+  private nextPasserbyId = 1;
   private nextFloatId = 1;
+  private passersby: PasserbyNpc[] = [];
+  private passerbyTimer = 2.4;
 
   // Game state
   private phase: GamePhase = 'title';
@@ -296,6 +305,10 @@ export class GameEngine {
     showcase.waitAction = 'look_grill';
     this.customers.push(showcase);
     this.scene.add(showcase.group);
+
+    // Spawn 2 initial ambient passersby so the street looks lived-in immediately!
+    this.spawnPasserby(-6.5);
+    this.spawnPasserby(7.5);
 
     this.emitHud();
     this.loop();
@@ -2505,6 +2518,82 @@ export class GameEngine {
     return Math.abs(c.group.position.x) > 11.2;
   }
 
+  private spawnPasserby(spawnX?: number): void {
+    const id = this.nextPasserbyId++;
+    const name = CUSTOMER_NAMES[Math.floor(Math.random() * CUSTOMER_NAMES.length)];
+    const npc = createPasserbyNpc(id, name, spawnX);
+    this.passersby.push(npc);
+    this.scene.add(npc.group);
+  }
+
+  private updatePasserby(p: PasserbyNpc, dt: number): boolean {
+    p.group.position.x += p.dir * p.speed * dt;
+    p.walkPhase += dt * (p.vehicleType === 'none' ? p.speed * 4.8 : p.speed * 2.2);
+
+    p.blinkTimer -= dt;
+    if (p.blinkTimer <= 0) p.blinkTimer = 2.5 + Math.random() * 2.8;
+    const blinking = p.blinkTimer < 0.12;
+
+    const nearStall = Math.abs(p.group.position.x) < 4.5;
+    if (nearStall && !p.waved && p.vehicleType === 'none') {
+      p.waved = true;
+      if (Math.random() < 0.52) p.waveTimer = 1.65;
+    }
+    p.waveTimer = Math.max(0, p.waveTimer - dt);
+
+    const k = Math.min(1, dt * 8);
+    const lerpTo = (cur: number, dst: number) => cur + (dst - cur) * k;
+    const t = this.elapsed + p.id * 1.37;
+
+    applyHumanExpression(
+      p,
+      p.waveTimer > 0 ? 'happy' : nearStall ? 'curious' : 'neutral',
+      t,
+      blinking,
+      false,
+    );
+
+    if (p.vehicleType !== 'none') {
+      const isScooter = p.vehicleType === 'scooter';
+      const spin = p.speed * dt * (isScooter ? 4.8 : 3.8);
+      if (p.wheelF) p.wheelF.rotation.x += spin;
+      if (p.wheelR) p.wheelR.rotation.x += spin;
+      if (p.pedalGroup) p.pedalGroup.rotation.x += spin;
+      const pedalOsc = isScooter ? 0 : Math.sin(p.walkPhase) * 0.22;
+      p.legL.rotation.x = lerpTo(p.legL.rotation.x, -0.58 + pedalOsc);
+      p.legR.rotation.x = lerpTo(p.legR.rotation.x, -0.58 - pedalOsc);
+      p.kneeL.rotation.x = lerpTo(p.kneeL.rotation.x, 0.88 - pedalOsc * 1.1);
+      p.kneeR.rotation.x = lerpTo(p.kneeR.rotation.x, 0.88 + pedalOsc * 1.1);
+      p.armL.rotation.x = lerpTo(p.armL.rotation.x, -0.68);
+      p.armR.rotation.x = lerpTo(p.armR.rotation.x, -0.68);
+      p.elbowL.rotation.x = lerpTo(p.elbowL.rotation.x, -0.25);
+      p.elbowR.rotation.x = lerpTo(p.elbowR.rotation.x, -0.25);
+      p.headGroup.rotation.y = lerpTo(p.headGroup.rotation.y, nearStall ? -0.35 * p.dir : 0);
+      p.bodyRoot.position.y = p.baseSeatY + (isScooter ? Math.sin(t * 28) * 0.0025 : 0);
+    } else {
+      const sw = Math.sin(p.walkPhase) * 0.48;
+      p.group.position.y = p.baseY + Math.abs(Math.sin(p.walkPhase)) * 0.028;
+      p.legL.rotation.x = sw;
+      p.legR.rotation.x = -sw;
+      p.kneeL.rotation.x = Math.max(0, Math.sin(p.walkPhase + 0.6)) * 0.55;
+      p.kneeR.rotation.x = Math.max(0, -Math.sin(p.walkPhase + 0.6)) * 0.55;
+      p.armL.rotation.x = -sw * 0.72;
+      p.elbowL.rotation.x = -0.22;
+      if (p.waveTimer > 0) {
+        p.armR.rotation.x = lerpTo(p.armR.rotation.x, -1.1 + Math.sin(t * 10) * 0.16);
+        p.armR.rotation.z = lerpTo(p.armR.rotation.z, -0.25);
+        p.elbowR.rotation.x = lerpTo(p.elbowR.rotation.x, -0.75);
+      } else {
+        p.armR.rotation.x = lerpTo(p.armR.rotation.x, sw * 0.72);
+        p.armR.rotation.z = lerpTo(p.armR.rotation.z, -0.05);
+        p.elbowR.rotation.x = lerpTo(p.elbowR.rotation.x, -0.22);
+      }
+      p.headGroup.rotation.y = lerpTo(p.headGroup.rotation.y, nearStall ? -0.62 * p.dir : Math.sin(t * 0.7) * 0.1);
+    }
+
+    return Math.abs(p.group.position.x) > 22.5;
+  }
+
   private loop = (): void => {
     this.rafId = requestAnimationFrame(this.loop);
     const dt = Math.min(this.clock.getDelta(), 0.05);
@@ -2594,7 +2683,14 @@ export class GameEngine {
 
       // Spawn customers at a cozy steady rhythm (paused while checking cash/QR)
       this.spawnTimer -= worldDt;
-      const activeCustomers = this.customers.filter((c) => c.state !== 'leaving').length;
+      const activeCustomers = this.customers.filter(
+        (c) =>
+          c.state === 'walking_in' ||
+          c.state === 'waiting' ||
+          c.state === 'paying' ||
+          c.state === 'happy' ||
+          c.state === 'angry',
+      ).length;
       const maxSlots = this.mode === 'free' ? 2 : Math.min(3, this.day === 1 ? 2 : 3);
       if (this.spawnTimer <= 0 && activeCustomers < maxSlots) {
         this.spawnCustomer();
@@ -2644,6 +2740,20 @@ export class GameEngine {
       if (this.updateCustomer(c, dt)) {
         this.scene.remove(c.group);
         this.customers.splice(i, 1);
+      }
+    }
+
+    // Spawn & update ambient street passersby strolling/riding past the neighborhood
+    this.passerbyTimer -= dt;
+    if (this.passerbyTimer <= 0 && this.passersby.length < 4) {
+      this.spawnPasserby();
+      this.passerbyTimer = 4.2 + Math.random() * 4.5;
+    }
+    for (let i = this.passersby.length - 1; i >= 0; i--) {
+      const p = this.passersby[i];
+      if (this.updatePasserby(p, dt)) {
+        this.scene.remove(p.group);
+        this.passersby.splice(i, 1);
       }
     }
 

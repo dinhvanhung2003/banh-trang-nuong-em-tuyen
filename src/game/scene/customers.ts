@@ -571,3 +571,123 @@ export function createCustomerEntity(
     bubbleScale: 0,
   };
 }
+
+export interface PasserbyNpc {
+  id: number;
+  vehicleType: CustomerVehicleType;
+  dir: 1 | -1;
+  speed: number;
+  baseY: number;
+  baseSeatY: number;
+  walkPhase: number;
+  blinkTimer: number;
+  waved: boolean;
+  waveTimer: number;
+  group: THREE.Group;
+  bodyRoot: THREE.Group;
+  headGroup: THREE.Group;
+  armL: THREE.Group;
+  armR: THREE.Group;
+  elbowL: THREE.Group;
+  elbowR: THREE.Group;
+  legL: THREE.Group;
+  legR: THREE.Group;
+  kneeL: THREE.Group;
+  kneeR: THREE.Group;
+  eyeL: THREE.Group;
+  eyeR: THREE.Group;
+  browL: THREE.Mesh;
+  browR: THREE.Mesh;
+  lipArc: THREE.Mesh;
+  mouthOpen: THREE.Mesh;
+  happySquintL: THREE.Mesh;
+  happySquintR: THREE.Mesh;
+  wheelF: THREE.Object3D | null;
+  wheelR: THREE.Object3D | null;
+  pedalGroup: THREE.Object3D | null;
+}
+
+export function createPasserbyNpc(id: number, name: string, spawnX?: number): PasserbyNpc {
+  const fromLeft = id % 2 === 0;
+  const dir: 1 | -1 = fromLeft ? 1 : -1;
+  const ageGroup = detectAgeGroup(name);
+  const isShipper = name.includes('Shipper');
+
+  let vehicleType: CustomerVehicleType = 'none';
+  if (isShipper) vehicleType = 'scooter';
+  else if (ageGroup === 'kid') vehicleType = id % 3 === 0 ? 'bicycle' : 'none';
+  else if (id % 5 === 1) vehicleType = 'scooter';
+  else if (id % 5 === 3) vehicleType = 'bicycle';
+
+  const style = buildHumanStyle(id + 37, name, false, vehicleType);
+  const rig = buildRealisticHuman(style);
+
+  let wheelF: THREE.Object3D | null = null;
+  let wheelR: THREE.Object3D | null = null;
+  let pedalGroup: THREE.Object3D | null = null;
+  let baseY = 0.04; // North sidewalk top
+  let baseSeatY = 0;
+  let laneZ = -5.75 - (id % 3) * 0.22;
+  let speed = 1.25 + (id % 4) * 0.16;
+
+  if (vehicleType !== 'none') {
+    const bikeColor = isShipper
+      ? (style.hatColor ?? 0x00b14f)
+      : VEHICLE_COLORS[(id * 5) % VEHICLE_COLORS.length];
+    const veh = buildCustomerVehicle(vehicleType, bikeColor);
+    rig.group.add(veh.group);
+    wheelF = veh.wheelF;
+    wheelR = veh.wheelR;
+    pedalGroup = veh.pedalGroup;
+    baseY = 0;
+    baseSeatY = vehicleType === 'bicycle' ? -0.10 : -0.14;
+    rig.bodyRoot.position.set(0, baseSeatY, -0.16);
+    laneZ = fromLeft ? -2.22 : -4.25;
+    speed = vehicleType === 'scooter' ? 4.8 + (id % 3) * 0.6 : 2.9 + (id % 3) * 0.35;
+  } else if (id % 3 === 0) {
+    // Carry a shopping/grocery tote bag while strolling down the street
+    const bag = makeBagMesh();
+    bag.position.set(0.01, -0.27, 0.05);
+    bag.rotation.set(0.25, -0.2, 0.1);
+    rig.elbowR.add(bag);
+  }
+
+  const startX = spawnX ?? (fromLeft ? -20.5 : 20.5);
+  rig.group.position.set(startX, baseY, laneZ);
+  rig.group.rotation.y = fromLeft ? Math.PI / 2 : -Math.PI / 2;
+
+  return {
+    id,
+    vehicleType,
+    dir,
+    speed,
+    baseY,
+    baseSeatY,
+    walkPhase: Math.random() * Math.PI * 2,
+    blinkTimer: 1.5 + Math.random() * 2.5,
+    waved: false,
+    waveTimer: 0,
+    group: rig.group,
+    bodyRoot: rig.bodyRoot,
+    headGroup: rig.head,
+    armL: rig.armL,
+    armR: rig.armR,
+    elbowL: rig.elbowL,
+    elbowR: rig.elbowR,
+    legL: rig.legL,
+    legR: rig.legR,
+    kneeL: rig.kneeL,
+    kneeR: rig.kneeR,
+    eyeL: rig.eyeL,
+    eyeR: rig.eyeR,
+    browL: rig.browL,
+    browR: rig.browR,
+    lipArc: rig.lipArc,
+    mouthOpen: rig.mouthOpen,
+    happySquintL: rig.happySquintL,
+    happySquintR: rig.happySquintR,
+    wheelF,
+    wheelR,
+    pedalGroup,
+  };
+}
