@@ -399,6 +399,14 @@ export class GameEngine {
     this.emitHud();
   }
 
+  public selectMusicTrack(i: number): void {
+    sound.unlock();
+    if (sound.isMuted()) sound.toggleMute();
+    if (sound.isMusicMuted()) sound.toggleMusic();
+    sound.playTrack(i);
+    this.emitHud();
+  }
+
   public dispose(): void {
     cancelAnimationFrame(this.rafId);
     window.removeEventListener('resize', this.handleResize);
@@ -1234,6 +1242,7 @@ export class GameEngine {
       muted: sound.isMuted(),
       musicMuted: sound.isMusicMuted(),
       nowPlaying: sound.getNowPlaying(),
+      currentTrack: sound.getCurrentTrackIndex(),
       grills,
       orders,
       upgrades: { ...this.upgrades },

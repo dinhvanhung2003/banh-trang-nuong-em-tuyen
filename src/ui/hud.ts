@@ -1,5 +1,6 @@
 import { formatVND, INGREDIENT_MAP, INGREDIENTS, UPGRADES } from '../game/constants';
 import type { GameEngine } from '../game/engine';
+import { PIANO_TRACKS } from '../game/music';
 import type { FloatingTextEvent, HudSnapshot } from '../game/types';
 import { ingredientIcon, UI_ICONS } from './icons';
 
@@ -12,6 +13,7 @@ export class HudOverlay {
   private readonly dockLayer: HTMLDivElement;
   private readonly actionLayer: HTMLDivElement;
   private readonly overlayLayer: HTMLDivElement;
+  private readonly musicLayer: HTMLDivElement;
   private readonly tipEl: HTMLDivElement;
 
   private lastPhase = '';
@@ -19,6 +21,9 @@ export class HudOverlay {
   private lastDockKey = '';
   private lastOverlayKey = '';
   private lastBubblesSig = '';
+  private musicPanelOpen = false;
+  private lastMusicKey = '';
+  private lastSnap: HudSnapshot | null = null;
 
   constructor(root: HTMLElement, engine: GameEngine) {
     this.root = root;
@@ -31,6 +36,7 @@ export class HudOverlay {
     this.dockLayer = el('div', 'bottom-dock');
     this.actionLayer = el('div', 'action-dock');
     this.overlayLayer = el('div');
+    this.musicLayer = el('div', 'music-panel-layer');
 
     this.dockLayer.append(this.tipEl);
     this.root.append(
@@ -40,6 +46,7 @@ export class HudOverlay {
       this.dockLayer,
       this.actionLayer,
       this.overlayLayer,
+      this.musicLayer,
     );
   }
 
@@ -56,7 +63,55 @@ export class HudOverlay {
     window.setTimeout(() => node.remove(), 1400);
   }
 
+  private toggleMusicPanel(open?: boolean): void {
+    this.musicPanelOpen = open ?? !this.musicPanelOpen;
+    this.lastMusicKey = '';
+    if (this.lastSnap) this.renderMusicPanel(this.lastSnap);
+  }
+
+  private renderMusicPanel(snap: HudSnapshot): void {
+    const key = `${this.musicPanelOpen}|${snap.currentTrack}|${snap.musicMuted}|${snap.muted}`;
+    if (key === this.lastMusicKey) return;
+    this.lastMusicKey = key;
+    if (!this.musicPanelOpen) {
+      this.musicLayer.innerHTML = '';
+      return;
+    }
+    const playing = !snap.musicMuted && !snap.muted;
+    const group = (g: 'classic' | 'xmas') =>
+      PIANO_TRACKS.map((t, i) =>
+        t.group !== g
+          ? ''
+          : `
+      <button class="music-track ${i === snap.currentTrack ? 'active' : ''}" data-track="${i}">
+        <span class="mt-title">${t.title}</span>
+        <span class="mt-sub">${t.composer}</span>
+        ${i === snap.currentTrack && playing ? '<span class="mt-eq">♪</span>' : ''}
+      </button>`,
+      ).join('');
+    this.musicLayer.innerHTML = `
+      <div class="music-panel-backdrop" data-close="1"></div>
+      <div class="music-panel">
+        <div class="music-panel-head"><span>Chọn nhạc nền</span><button class="music-close" data-close="1">✕</button></div>
+        <div class="music-group-title">🎹 Piano huyền thoại</div>
+        ${group('classic')}
+        <div class="music-group-title">🎄 Nhạc Giáng sinh</div>
+        ${group('xmas')}
+        <button class="music-off-btn" id="music-toggle-btn">${snap.musicMuted ? 'Bật nhạc nền' : 'Tắt nhạc nền'}</button>
+      </div>`;
+    this.musicLayer.querySelectorAll<HTMLElement>('[data-track]').forEach((b) =>
+      b.addEventListener('click', () => this.engine.selectMusicTrack(Number(b.dataset.track))),
+    );
+    this.musicLayer.querySelectorAll<HTMLElement>('[data-close]').forEach((b) =>
+      b.addEventListener('click', () => this.toggleMusicPanel(false)),
+    );
+    this.musicLayer.querySelector('#music-toggle-btn')?.addEventListener('click', () => this.engine.toggleMusic());
+  }
+
   public render(snap: HudSnapshot): void {
+    this.lastSnap = snap;
+    this.renderMusicPanel(snap);
+
     // 1. Title Screen
     if (snap.phase === 'title') {
       this.topLayer.innerHTML = '';
@@ -81,6 +136,7 @@ export class HudOverlay {
             <div class="title-actions">
               <button class="btn-primary" id="btn-start-shift">Mở Hàng Ngay</button>
               <button class="btn-secondary" id="btn-start-free">Chơi Tự Do</button>
+              <button class="btn-secondary" id="btn-title-music">♪ Chọn nhạc</button>
             </div>
           </div>
         `;
@@ -89,6 +145,9 @@ export class HudOverlay {
         });
         this.overlayLayer.querySelector('#btn-start-free')?.addEventListener('click', () => {
           this.engine.startGame('free', true);
+        });
+        this.overlayLayer.querySelector('#btn-title-music')?.addEventListener('click', () => {
+          this.toggleMusicPanel(true);
         });
       }
       return;
@@ -123,9 +182,12 @@ export class HudOverlay {
             }
           </div>
           <div class="hud-group">
-            ${snap.nowPlaying ? `<div class="now-playing" title="Đang phát">♪ ${snap.nowPlaying}</div>` : ''}
+            ${snap.nowPlaying ? `<button class="now-playing" id="btn-now-playing" title="Chọn nhạc">♪ ${snap.nowPlaying}</button>` : ''}
             <button class="icon-btn ${snap.musicMuted ? 'off' : ''}" id="btn-music" title="Nhạc nền">
               ${UI_ICONS.music}
+            </button>
+            <button class="icon-btn" id="btn-music-list" title="Chọn nhạc">
+              ${UI_ICONS.playlist}
             </button>
             <button class="icon-btn" id="btn-next-track" title="Bài tiếp theo">
               ${UI_ICONS.next}
@@ -139,7 +201,9 @@ export class HudOverlay {
           </div>
         </div>
       `;
+      this.topLayer.querySelector('#btn-now-playing')?.addEventListener('click', () => this.toggleMusicPanel());
       this.topLayer.querySelector('#btn-music')?.addEventListener('click', () => this.engine.toggleMusic());
+      this.topLayer.querySelector('#btn-music-list')?.addEventListener('click', () => this.toggleMusicPanel());
       this.topLayer.querySelector('#btn-next-track')?.addEventListener('click', () => this.engine.nextMusicTrack());
       this.topLayer.querySelector('#btn-mute')?.addEventListener('click', () => this.engine.toggleMute());
       this.topLayer.querySelector('#btn-pause')?.addEventListener('click', () => this.engine.togglePause());

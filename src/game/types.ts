@@ -128,6 +128,7 @@ export interface HudSnapshot {
   muted: boolean;
   musicMuted: boolean;
   nowPlaying: string;
+  currentTrack: number;
   grills: GrillSlotSnapshot[];
   orders: CustomerOrderSnapshot[];
   upgrades: UpgradeState;

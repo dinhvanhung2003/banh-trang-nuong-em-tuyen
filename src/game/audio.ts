@@ -7,6 +7,7 @@ class SoundEngine {
   private sfxGain: GainNode | null = null;
   private musicGain: GainNode | null = null;
   private pianoBus: GainNode | null = null;
+  private reverb: ConvolverNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
 
   private sizzleSource: AudioBufferSourceNode | null = null;
@@ -17,10 +18,43 @@ class SoundEngine {
   private muted = false;
   private musicMuted = false;
   private musicTimer: number | null = null;
-  private trackIdx = 0;
+  private trackIdx = SoundEngine.loadTrack();
   private evIdx = 0;
   private loopIdx = 0;
   private loopStart = 0;
+
+  private static loadTrack(): number {
+    try {
+      const raw = localStorage.getItem('btet-track');
+      const v = Number(raw);
+      if (raw !== null && Number.isInteger(v) && v >= 0 && v < PIANO_TRACKS.length) return v;
+    } catch { /* ignore */ }
+    const x = PIANO_TRACKS.findIndex((t) => t.group === 'xmas');
+    return x >= 0 ? x : 0;
+  }
+
+  private saveTrack(): void {
+    try { localStorage.setItem('btet-track', String(this.trackIdx)); } catch { /* ignore */ }
+  }
+
+  private nextInGroup(i: number): number {
+    const g = PIANO_TRACKS[i].group;
+    for (let k = 1; k <= PIANO_TRACKS.length; k++) {
+      const j = (i + k) % PIANO_TRACKS.length;
+      if (PIANO_TRACKS[j].group === g) return j;
+    }
+    return i;
+  }
+
+  private resetPianoBus(): void {
+    if (!this.ctx || !this.musicGain || !this.pianoBus) return;
+    const old = this.pianoBus;
+    old.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
+    window.setTimeout(() => old.disconnect(), 700);
+    this.pianoBus = this.ctx.createGain();
+    this.pianoBus.connect(this.musicGain);
+    if (this.reverb) this.pianoBus.connect(this.reverb);
+  }
 
   public unlock(): void {
     if (!this.ctx) {
@@ -45,6 +79,7 @@ class SoundEngine {
 
       const conv = this.ctx.createConvolver();
       conv.buffer = this.makeImpulse(2.6, 2.4);
+      this.reverb = conv;
       const wet = this.ctx.createGain();
       wet.gain.value = 0.3;
       this.pianoBus = this.ctx.createGain();
@@ -101,10 +136,21 @@ class SoundEngine {
   }
 
   public nextTrack(): void {
-    this.trackIdx = (this.trackIdx + 1) % PIANO_TRACKS.length;
+    this.playTrack(this.nextInGroup(this.trackIdx));
+  }
+
+  public playTrack(i: number): void {
+    if (i < 0 || i >= PIANO_TRACKS.length) return;
+    this.resetPianoBus();
+    this.trackIdx = i;
     this.evIdx = 0;
     this.loopIdx = 0;
     this.loopStart = this.ctx ? this.ctx.currentTime + 0.15 : 0;
+    this.saveTrack();
+  }
+
+  public getCurrentTrackIndex(): number {
+    return this.trackIdx;
   }
 
   private startSizzleLoop(): void {
@@ -173,7 +219,7 @@ class SoundEngine {
         this.loopIdx++;
         this.evIdx = 0;
         if (this.loopIdx >= tr.repeats) {
-          this.trackIdx = (this.trackIdx + 1) % PIANO_TRACKS.length;
+          this.trackIdx = this.nextInGroup(this.trackIdx);
           this.loopIdx = 0;
           this.loopStart = loopEnd + 1.5;
         } else {
