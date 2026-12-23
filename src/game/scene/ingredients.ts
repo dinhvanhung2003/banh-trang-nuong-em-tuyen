@@ -96,23 +96,23 @@ export function buildCounterProps(): CounterProps {
   trays.set('egg', eggBowl);
   group.add(eggBowl);
 
-  // --- Five Stainless Steel Topping Trays on the Raised Rack (`z = -0.39`) ---
+  // --- Eight Stainless Steel Topping Trays on the Raised Rack (`z = -0.39`) ---
   const trayDefs: { id: IngredientId; x: number; fill: () => THREE.Group }[] = [
     {
       id: 'scallion',
-      x: -0.72,
+      x: -1.00,
       fill: () => {
         const g = new THREE.Group();
         const oil = new THREE.Mesh(
-          new THREE.BoxGeometry(0.24, 0.02, 0.18),
+          new THREE.BoxGeometry(0.20, 0.02, 0.18),
           new THREE.MeshStandardMaterial({ color: 0x3b8c2a, roughness: 0.18, metalness: 0.12 }),
         );
         oil.position.y = 0.02;
         g.add(oil);
         const sMat = new THREE.MeshStandardMaterial({ color: 0x5cd64c, roughness: 0.4 });
-        for (let i = 0; i < 20; i++) {
-          const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.012, 8), sMat);
-          ring.position.set((Math.random() - 0.5) * 0.2, 0.036 + Math.random() * 0.012, (Math.random() - 0.5) * 0.14);
+        for (let i = 0; i < 18; i++) {
+          const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.012, 8), sMat);
+          ring.position.set((Math.random() - 0.5) * 0.16, 0.036 + Math.random() * 0.012, (Math.random() - 0.5) * 0.14);
           ring.rotation.set(Math.random() * 0.5, Math.random(), Math.random() * 0.5);
           g.add(ring);
         }
@@ -121,16 +121,16 @@ export function buildCounterProps(): CounterProps {
     },
     {
       id: 'sausage',
-      x: -0.36,
+      x: -0.715,
       fill: () => {
         const g = new THREE.Group();
         const outer = new THREE.MeshStandardMaterial({ color: 0xb82e2e, roughness: 0.46 });
         const inner = new THREE.MeshStandardMaterial({ color: 0xf49d8e, roughness: 0.38 });
-        for (let i = 0; i < 11; i++) {
+        for (let i = 0; i < 10; i++) {
           const slice = new THREE.Group();
-          slice.add(new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.013, 12), outer));
-          slice.add(new THREE.Mesh(new THREE.CylinderGeometry(0.031, 0.031, 0.015, 12), inner));
-          slice.position.set((Math.random() - 0.5) * 0.17, 0.03 + (i % 3) * 0.012, (Math.random() - 0.5) * 0.11);
+          slice.add(new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.013, 12), outer));
+          slice.add(new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.027, 0.015, 12), inner));
+          slice.position.set((Math.random() - 0.5) * 0.13, 0.03 + (i % 3) * 0.012, (Math.random() - 0.5) * 0.11);
           slice.rotation.set((Math.random() - 0.5) * 0.3, Math.random() * 3, (Math.random() - 0.5) * 0.3);
           g.add(slice);
         }
@@ -138,14 +138,62 @@ export function buildCounterProps(): CounterProps {
       },
     },
     {
+      id: 'pork',
+      x: -0.43,
+      fill: () => {
+        const g = new THREE.Group();
+        const m1 = new THREE.MeshStandardMaterial({ color: 0xa35035, roughness: 0.65 });
+        const m2 = new THREE.MeshStandardMaterial({ color: 0xc26e4b, roughness: 0.68 });
+        for (let i = 0; i < 22; i++) {
+          const c = new THREE.Mesh(new THREE.DodecahedronGeometry(0.022, 0), i % 2 === 0 ? m1 : m2);
+          c.scale.set(1.1, 0.78, 1.0);
+          c.position.set((Math.random() - 0.5) * 0.15, 0.032 + Math.random() * 0.024, (Math.random() - 0.5) * 0.13);
+          g.add(c);
+        }
+        return g;
+      },
+    },
+    {
+      id: 'beef',
+      x: -0.145,
+      fill: () => {
+        const g = new THREE.Group();
+        const m1 = new THREE.MeshStandardMaterial({ color: 0x8c231c, roughness: 0.74 });
+        const m2 = new THREE.MeshStandardMaterial({ color: 0xad3328, roughness: 0.70 });
+        for (let i = 0; i < 20; i++) {
+          const strip = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.012, 0.016), i % 2 === 0 ? m1 : m2);
+          strip.position.set((Math.random() - 0.5) * 0.13, 0.032 + Math.random() * 0.022, (Math.random() - 0.5) * 0.12);
+          strip.rotation.set((Math.random() - 0.5) * 0.35, Math.random() * 3, (Math.random() - 0.5) * 0.35);
+          g.add(strip);
+        }
+        return g;
+      },
+    },
+    {
+      id: 'corn',
+      x: 0.145,
+      fill: () => {
+        const g = new THREE.Group();
+        const m1 = new THREE.MeshStandardMaterial({ color: 0xffd43b, roughness: 0.32 });
+        const m2 = new THREE.MeshStandardMaterial({ color: 0xfab005, roughness: 0.35 });
+        for (let i = 0; i < 24; i++) {
+          const k = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), i % 3 === 0 ? m2 : m1);
+          k.scale.set(1.05, 0.75, 0.9);
+          k.position.set((Math.random() - 0.5) * 0.15, 0.032 + Math.random() * 0.024, (Math.random() - 0.5) * 0.13);
+          g.add(k);
+        }
+        return g;
+      },
+    },
+    {
       id: 'shrimp',
-      x: 0.0,
+      x: 0.43,
       fill: () => {
         const g = new THREE.Group();
         const m = new THREE.MeshStandardMaterial({ color: 0xf27355, roughness: 0.55 });
-        for (let i = 0; i < 18; i++) {
-          const sh = new THREE.Mesh(new THREE.TorusGeometry(0.02, 0.009, 6, 10, Math.PI * 1.4), m);
-          sh.position.set((Math.random() - 0.5) * 0.19, 0.032 + Math.random() * 0.022, (Math.random() - 0.5) * 0.13);
+        for (let i = 0; i < 16; i++) {
+          const sh = new THREE.Mesh(new THREE.TorusGeometry(0.018, 0.008, 6, 10, Math.PI * 1.4), m);
+          sh.position.set((Math.random() - 0.5) * 0.15, 0.032 + Math.random() * 0.022, (Math.random() - 0.5) * 0.13);
           sh.rotation.set(Math.PI / 2 + (Math.random() - 0.5) * 0.6, Math.random() * 3, Math.random());
           g.add(sh);
         }
@@ -154,13 +202,13 @@ export function buildCounterProps(): CounterProps {
     },
     {
       id: 'cheese',
-      x: 0.36,
+      x: 0.715,
       fill: () => {
         const g = new THREE.Group();
         const m = new THREE.MeshStandardMaterial({ color: 0xffe066, roughness: 0.28 });
-        for (let i = 0; i < 14; i++) {
-          const c = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.026, 0.038), m);
-          c.position.set((Math.random() - 0.5) * 0.18, 0.032 + Math.random() * 0.02, (Math.random() - 0.5) * 0.12);
+        for (let i = 0; i < 13; i++) {
+          const c = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.024, 0.034), m);
+          c.position.set((Math.random() - 0.5) * 0.14, 0.032 + Math.random() * 0.02, (Math.random() - 0.5) * 0.12);
           c.rotation.set(Math.random() * 0.4, Math.random() * 2, Math.random() * 0.4);
           g.add(c);
         }
@@ -169,15 +217,15 @@ export function buildCounterProps(): CounterProps {
     },
     {
       id: 'floss',
-      x: 0.72,
+      x: 1.00,
       fill: () => {
         const g = new THREE.Group();
         const m = new THREE.MeshStandardMaterial({ color: 0xd99b4f, roughness: 0.9 });
         const m2 = new THREE.MeshStandardMaterial({ color: 0xedc280, roughness: 0.92 });
-        for (let i = 0; i < 15; i++) {
-          const f = new THREE.Mesh(new THREE.DodecahedronGeometry(0.038, 1), i % 2 === 0 ? m : m2);
+        for (let i = 0; i < 14; i++) {
+          const f = new THREE.Mesh(new THREE.DodecahedronGeometry(0.034, 1), i % 2 === 0 ? m : m2);
           f.scale.set(1.2, 0.72, 1.0);
-          f.position.set((Math.random() - 0.5) * 0.16, 0.038 + Math.random() * 0.022, (Math.random() - 0.5) * 0.1);
+          f.position.set((Math.random() - 0.5) * 0.13, 0.038 + Math.random() * 0.022, (Math.random() - 0.5) * 0.1);
           g.add(f);
         }
         return g;
@@ -191,14 +239,14 @@ export function buildCounterProps(): CounterProps {
     tg.rotation.x = 0.14;
 
     // Stainless pan rim & base
-    const base = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.052, 0.22), steelMat);
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.052, 0.22), steelMat);
     base.position.y = 0.026;
     base.castShadow = true;
     base.receiveShadow = true;
     tg.add(base);
 
     const innerDark = new THREE.Mesh(
-      new THREE.BoxGeometry(0.245, 0.032, 0.185),
+      new THREE.BoxGeometry(0.205, 0.032, 0.185),
       new THREE.MeshStandardMaterial({ color: 0x52575e, roughness: 0.45 }),
     );
     innerDark.position.y = 0.038;
@@ -212,12 +260,15 @@ export function buildCounterProps(): CounterProps {
     const accentColors: Record<string, number> = {
       scallion: 0x45bd3c,
       sausage: 0xd94848,
+      pork: 0xa8553a,
+      beef: 0x8c231c,
+      corn: 0xf59f00,
       shrimp: 0xf2785c,
       cheese: 0xffd43b,
       floss: 0xd99a4e,
     };
     const badge = new THREE.Mesh(
-      new THREE.BoxGeometry(0.22, 0.018, 0.014),
+      new THREE.BoxGeometry(0.18, 0.018, 0.014),
       new THREE.MeshStandardMaterial({ color: accentColors[id] || 0xffffff, roughness: 0.35 }),
     );
     badge.position.set(0, 0.032, 0.114);
@@ -225,7 +276,7 @@ export function buildCounterProps(): CounterProps {
 
     // Forgiving invisible hit box
     const hit = new THREE.Mesh(
-      new THREE.BoxGeometry(0.32, 0.18, 0.28),
+      new THREE.BoxGeometry(0.27, 0.18, 0.28),
       new THREE.MeshBasicMaterial({ visible: false }),
     );
     hit.position.y = 0.08;

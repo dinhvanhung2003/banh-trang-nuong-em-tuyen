@@ -12,6 +12,9 @@ export type IngredientId =
   | 'egg'
   | 'scallion'
   | 'sausage'
+  | 'pork'
+  | 'beef'
+  | 'corn'
   | 'shrimp'
   | 'cheese'
   | 'floss'
@@ -75,6 +78,40 @@ export interface GrillSlotSnapshot {
   screenPos: { x: number; y: number; visible: boolean };
 }
 
+export type PaymentKind = 'exact' | 'cash_change' | 'bank_qr';
+
+export type BankTransferIssue =
+  | 'none'
+  | 'bonus_tip'
+  | 'short_zero'
+  | 'short_amount'
+  | 'wrong_recipient'
+  | 'pending_status'
+  | 'old_date';
+
+export interface PendingPayment {
+  id: number;
+  customerId: number;
+  customerName: string;
+  kind: 'cash_change' | 'bank_qr';
+  orderPrice: number;
+  tipAmount: number;
+  totalDue: number;
+  // Cash change fields
+  cashGiven: number;
+  needChange: number;
+  // Bank transfer fields
+  bankName: string;
+  transferAmount: number;
+  recipientName: string;
+  transferStatus: string;
+  transferTimeLabel: string;
+  transferNote: string;
+  issue: BankTransferIssue;
+  fixedOnce: boolean;
+  feedbackMsg: string;
+}
+
 export interface CustomerOrderSnapshot {
   id: number;
   name: string;
@@ -82,7 +119,8 @@ export interface CustomerOrderSnapshot {
   matched: Partial<Record<IngredientId, boolean>>;
   patience: number; // 0..1
   maxPatience: number;
-  state: 'walking_in' | 'waiting' | 'happy' | 'angry' | 'leaving';
+  state: 'walking_in' | 'waiting' | 'paying' | 'happy' | 'angry' | 'leaving';
+  paymentKind?: PaymentKind;
   reactionText: string;
   speechLine: string;
   price: number;
@@ -134,6 +172,12 @@ export interface HudSnapshot {
   currentTrack: number;
   viewMode: ViewMode;
   dogHungry: boolean;
+  cashDrawerOpen: boolean;
+  pendingPayments: PendingPayment[];
+  activePaymentIndex: number;
+  changeTray: number[];
+  cashEarnedToday: number;
+  qrEarnedToday: number;
   grills: GrillSlotSnapshot[];
   orders: CustomerOrderSnapshot[];
   upgrades: UpgradeState;

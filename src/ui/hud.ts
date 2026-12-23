@@ -1,4 +1,4 @@
-import { formatVND, INGREDIENT_MAP, INGREDIENTS, UPGRADES } from '../game/constants';
+import { BANKNOTES, formatVND, INGREDIENT_MAP, INGREDIENTS, UPGRADES } from '../game/constants';
 import type { GameEngine } from '../game/engine';
 import { PIANO_TRACKS } from '../game/music';
 import type { FloatingTextEvent, HudSnapshot } from '../game/types';
@@ -16,6 +16,7 @@ export class HudOverlay {
   private readonly joyLayer: HTMLDivElement;
   private readonly overlayLayer: HTMLDivElement;
   private readonly musicLayer: HTMLDivElement;
+  private readonly registerLayer: HTMLDivElement;
   private readonly tipEl: HTMLDivElement;
 
   private lastPhase = '';
@@ -26,6 +27,7 @@ export class HudOverlay {
   private lastBubblesSig = '';
   private musicPanelOpen = false;
   private lastMusicKey = '';
+  private lastRegisterKey = '';
   private lastSnap: HudSnapshot | null = null;
   private readonly isTouch = window.matchMedia('(pointer: coarse)').matches;
 
@@ -43,6 +45,7 @@ export class HudOverlay {
     this.joyLayer = el('div', 'joystick-layer');
     this.overlayLayer = el('div');
     this.musicLayer = el('div', 'music-panel-layer');
+    this.registerLayer = el('div', 'register-layer');
 
     this.dockLayer.append(this.tipEl);
     this.root.append(
@@ -55,6 +58,7 @@ export class HudOverlay {
       this.joyLayer,
       this.overlayLayer,
       this.musicLayer,
+      this.registerLayer,
     );
 
     this.joyLayer.innerHTML = '<div class="joystick"><div class="joy-knob"></div></div>';
@@ -155,9 +159,185 @@ export class HudOverlay {
     this.musicLayer.querySelector('#music-toggle-btn')?.addEventListener('click', () => this.engine.toggleMusic());
   }
 
+  private renderRegisterModal(snap: HudSnapshot): void {
+    const p = snap.pendingPayments[snap.activePaymentIndex];
+    const key = [
+      snap.phase,
+      snap.cashDrawerOpen,
+      snap.activePaymentIndex,
+      snap.changeTray.join(','),
+      snap.cashEarnedToday,
+      snap.qrEarnedToday,
+      snap.pendingPayments
+        .map((x) => `${x.id}:${x.issue}:${x.transferAmount}:${x.feedbackMsg}:${x.fixedOnce}`)
+        .join(';'),
+    ].join('|');
+    if (key === this.lastRegisterKey) return;
+    this.lastRegisterKey = key;
+
+    if (snap.phase !== 'playing' || !snap.cashDrawerOpen) {
+      this.registerLayer.innerHTML = '';
+      return;
+    }
+
+    const tabsHtml = snap.pendingPayments
+      .map((item, i) => {
+        const tag = item.kind === 'cash_change' ? formatVND(item.cashGiven) : item.bankName;
+        const icon = item.kind === 'cash_change' ? '💵' : '📱';
+        return `<button class="reg-tab ${i === snap.activePaymentIndex ? 'active' : ''}" data-reg-tab="${i}">${icon} ${item.customerName} (${tag})</button>`;
+      })
+      .join('');
+
+    let bodyHtml = '';
+    if (!p) {
+      const notesGrid = BANKNOTES.map(
+        (n) =>
+          `<div class="reg-note-preview" style="background:${n.bg};border-color:${n.accent};color:${n.fg}">${n.label}</div>`,
+      ).join('');
+      bodyHtml = `
+        <div class="reg-empty">
+          <div class="reg-stats-row">
+            <div class="reg-stat"><span>💵 Tiền mặt hôm nay</span><b>${formatVND(snap.cashEarnedToday)}</b></div>
+            <div class="reg-stat"><span>📱 Chuyển khoản QR</span><b>${formatVND(snap.qrEarnedToday)}</b></div>
+          </div>
+          <div class="reg-drawer-peek">
+            <div class="reg-sub">Ngăn két tiền lẻ đang mở (chưa có khách chờ thanh toán)</div>
+            <div class="reg-notes-row">${notesGrid}</div>
+          </div>
+          <div class="reg-qr-mini">
+            <span>🏦 TK: <b>NGUYEN THI TUYEN</b> • VietQR Quán Hẻm Xưa</span>
+          </div>
+        </div>
+      `;
+    } else if (p.kind === 'cash_change') {
+      const givenSum = snap.changeTray.reduce((s, v) => s + v, 0);
+      const diff = givenSum - p.needChange;
+      const statusCls = diff === 0 ? 'exact' : diff < 0 ? 'short' : 'over';
+      const statusText =
+        diff === 0
+          ? '✓ Đủ tiền thối!'
+          : diff < 0
+            ? `Còn thiếu ${formatVND(-diff)}`
+            : `Dư ${formatVND(diff)}!`;
+
+      const givenSpec = BANKNOTES.find((n) => n.value === p.cashGiven);
+      const givenBg = p.cashGiven === 500000 ? '#3b82f6' : (givenSpec?.bg ?? '#4b9b6a');
+      const trayChips =
+        snap.changeTray.length === 0
+          ? '<span class="tray-placeholder">Chạm vào các tờ tiền bên dưới để lấy tiền thối...</span>'
+          : snap.changeTray
+              .map((val, idx) => {
+                const sp = BANKNOTES.find((n) => n.value === val);
+                return `<button class="tray-bill" data-rm-bill="${idx}" title="Bấm để bỏ lại" style="background:${sp?.bg ?? '#4b9b6a'};border-color:${sp?.accent ?? '#235e3a'};color:${sp?.fg ?? '#fff'}">${sp?.label ?? formatVND(val)} ✕</button>`;
+              })
+              .join('');
+
+      const drawerBtns = BANKNOTES.map(
+        (n) => `
+          <button class="drawer-bill" data-add-bill="${n.value}" style="background:${n.bg};border-color:${n.accent};color:${n.fg}">
+            <span class="bill-val">${n.label}</span>
+            <span class="bill-sub">+${formatVND(n.value)}</span>
+          </button>`,
+      ).join('');
+
+      bodyHtml = `
+        <div class="reg-cash-grid">
+          <div class="reg-summary">
+            <div class="cust-bill-badge" style="background:${givenBg}">
+              <span>${p.customerName} đưa tờ</span>
+              <b>${formatVND(p.cashGiven)}</b>
+            </div>
+            <div class="reg-math">
+              <div><span>Đơn bánh${p.tipAmount > 0 ? ` (+${formatVND(p.tipAmount)} boa)` : ''}:</span><b>${formatVND(p.totalDue)}</b></div>
+              <div class="need-change"><span>Cần thối lại:</span><b>${formatVND(p.needChange)}</b></div>
+            </div>
+            <div class="tray-box">
+              <div class="tray-head">
+                <span>Tiền trên tay bạn: <b>${formatVND(givenSum)}</b></span>
+                <span class="tray-status ${statusCls}">${statusText}</span>
+              </div>
+              <div class="tray-chips">${trayChips}</div>
+            </div>
+          </div>
+          <div class="reg-compartments">
+            <div class="reg-sub">Ngăn két tiền thối (bấm để lấy từng tờ):</div>
+            <div class="drawer-bills-grid">${drawerBtns}</div>
+            <div class="reg-actions">
+              <button class="btn-secondary reg-btn" id="btn-clear-tray">Xóa khay</button>
+              <button class="btn-primary reg-btn" id="btn-confirm-change">✓ Đưa tiền thối &amp; Đóng</button>
+            </div>
+          </div>
+        </div>
+      `;
+    } else {
+      const okStatus = p.transferStatus.includes('thành công');
+      bodyHtml = `
+        <div class="reg-qr-grid">
+          <div class="receipt-phone">
+            <div class="rp-top">
+              <span class="rp-bank">${p.bankName}</span>
+              <span class="rp-badge ${okStatus ? 'ok' : 'wait'}">${p.transferStatus}</span>
+            </div>
+            <div class="rp-amount">${formatVND(p.transferAmount)}</div>
+            <div class="rp-rows">
+              <div><span>Người nhận:</span><b>${p.recipientName}</b></div>
+              <div><span>Thời gian:</span><b>${p.transferTimeLabel}</b></div>
+              <div><span>Lời nhắn:</span><em>“${p.transferNote}”</em></div>
+            </div>
+          </div>
+          <div class="receipt-check">
+            <div class="rc-card">
+              <div class="rc-title">Đối chiếu đơn của ${p.customerName}</div>
+              <div class="rc-row"><span>Cần thu đủ:</span><b class="rc-due">${formatVND(p.totalDue)}</b></div>
+              <div class="rc-row"><span>Tên chủ TK:</span><b>NGUYEN THI TUYEN</b></div>
+              <div class="rc-row"><span>Điều kiện:</span><b>Hôm nay • Thành công</b></div>
+            </div>
+            ${p.feedbackMsg ? `<div class="rc-feedback">${p.feedbackMsg}</div>` : '<div class="rc-hint">Soi kỹ <b>Số tiền</b>, <b>Người nhận</b>, <b>Ngày</b> và <b>Trạng thái</b> trước khi bấm nhận!</div>'}
+            <div class="reg-actions">
+              <button class="btn-danger reg-btn" id="btn-qr-reject">⚠️ Báo sai / Chưa nhận</button>
+              <button class="btn-primary reg-btn" id="btn-qr-accept">✓ Đã nhận (Ting Ting)</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    this.registerLayer.innerHTML = `
+      <div class="reg-backdrop" id="reg-close-bg"></div>
+      <div class="reg-modal">
+        <div class="reg-head">
+          <div class="reg-title-wrap">
+            <span class="reg-title">💵 Két Tiền &amp; Kiểm Tra Chuyển Khoản</span>
+            <span class="reg-pause-badge">🔥 Bếp đang tạm giữ nhiệt</span>
+          </div>
+          <button class="music-close" id="btn-reg-close" title="Đóng (C)">✕</button>
+        </div>
+        ${tabsHtml ? `<div class="reg-tabs">${tabsHtml}</div>` : ''}
+        ${bodyHtml}
+      </div>
+    `;
+
+    this.registerLayer.querySelector('#reg-close-bg')?.addEventListener('click', () => this.engine.closeCashDrawer());
+    this.registerLayer.querySelector('#btn-reg-close')?.addEventListener('click', () => this.engine.closeCashDrawer());
+    this.registerLayer.querySelectorAll<HTMLElement>('[data-reg-tab]').forEach((b) =>
+      b.addEventListener('click', () => this.engine.selectPendingPayment(Number(b.dataset.regTab))),
+    );
+    this.registerLayer.querySelectorAll<HTMLElement>('[data-add-bill]').forEach((b) =>
+      b.addEventListener('click', () => this.engine.addChangeBill(Number(b.dataset.addBill))),
+    );
+    this.registerLayer.querySelectorAll<HTMLElement>('[data-rm-bill]').forEach((b) =>
+      b.addEventListener('click', () => this.engine.removeChangeBill(Number(b.dataset.rmBill))),
+    );
+    this.registerLayer.querySelector('#btn-clear-tray')?.addEventListener('click', () => this.engine.clearChangeBills());
+    this.registerLayer.querySelector('#btn-confirm-change')?.addEventListener('click', () => this.engine.confirmCashChange());
+    this.registerLayer.querySelector('#btn-qr-accept')?.addEventListener('click', () => this.engine.confirmBankTransfer(true));
+    this.registerLayer.querySelector('#btn-qr-reject')?.addEventListener('click', () => this.engine.confirmBankTransfer(false));
+  }
+
   public render(snap: HudSnapshot): void {
     this.lastSnap = snap;
     this.renderMusicPanel(snap);
+    this.renderRegisterModal(snap);
 
     // 1. Title Screen
     if (snap.phase === 'title') {
@@ -213,20 +393,29 @@ export class HudOverlay {
       this.joyLayer.style.display = showJoy ? '' : 'none';
       if (!showJoy) this.engine.setMoveInput(0, 0);
     }
-    const sideKey = `${snap.phase}|${snap.viewMode}|${snap.dogHungry}`;
+    const sideKey = `${snap.phase}|${snap.viewMode}|${snap.dogHungry}|${snap.pendingPayments.length}|${snap.cashDrawerOpen}`;
     if (sideKey !== this.lastSideKey) {
       this.lastSideKey = sideKey;
       if (snap.phase !== 'playing') {
         this.sideLayer.innerHTML = '';
       } else {
         const viewLabel = snap.viewMode === 'counter' ? 'Quầy' : snap.viewMode === 'first' ? 'Thứ 1' : 'Thứ 3';
+        const pendCount = snap.pendingPayments.length;
         this.sideLayer.innerHTML = `
           <div class="side-dock">
+            <button class="side-btn ${pendCount > 0 ? 'alert' : ''} ${snap.cashDrawerOpen ? 'active-cash' : ''}" id="btn-cash" title="Mở két thối tiền / Kiểm tra chuyển khoản (C)">
+              💵<span>Két tiền</span>
+              ${pendCount > 0 ? `<em class="cash-badge">${pendCount}</em>` : ''}
+            </button>
             <button class="side-btn" id="btn-view" title="Đổi góc nhìn (V)">🎥<span>${viewLabel}</span></button>
             <button class="side-btn" id="btn-pet" title="Nựng Cậu Vàng (G)">🐾<span>Nựng</span></button>
             <button class="side-btn ${snap.dogHungry ? 'alert' : ''}" id="btn-feed" title="Cho Cậu Vàng ăn (H)">🦴<span>Cho ăn</span></button>
             <button class="side-btn" id="btn-bark" title="Bảo Cậu Vàng sủa (B)">🐶<span>Sủa</span></button>
           </div>`;
+        this.sideLayer.querySelector('#btn-cash')?.addEventListener('click', () => {
+          if (snap.cashDrawerOpen) this.engine.closeCashDrawer();
+          else this.engine.openCashDrawer();
+        });
         this.sideLayer.querySelector('#btn-view')?.addEventListener('click', () => this.engine.cycleViewMode());
         this.sideLayer.querySelector('#btn-pet')?.addEventListener('click', () => this.engine.petDog());
         this.sideLayer.querySelector('#btn-feed')?.addEventListener('click', () => this.engine.feedDog());
@@ -319,6 +508,19 @@ export class HudOverlay {
               <div class="reaction-pill">${order.reactionText}</div>
             </div>
           `;
+        } else if (order.state === 'paying') {
+          const ctaLabel =
+            order.paymentKind === 'bank_qr' ? '📱 Kiểm tra chuyển khoản' : '💵 Mở két thối tiền';
+          bHtml += `
+            <div class="order-bubble paying" data-pay-cust="${order.id}" style="left:${left}px;top:${top}px;transform:translate(-50%,-100%) scale(${scale})">
+              <div class="order-header">
+                <span>${order.name}</span>
+                <span>Chờ thanh toán</span>
+              </div>
+              ${order.speechLine ? `<div class="order-quote">“${order.speechLine}”</div>` : ''}
+              <div class="pay-cta-pill">${ctaLabel}</div>
+            </div>
+          `;
         } else {
           const pct = Math.max(0, Math.min(100, Math.round(order.patience * 100)));
           const patClass = pct > 55 ? '' : pct > 28 ? 'mid' : 'low';
@@ -392,6 +594,11 @@ export class HudOverlay {
       this.bubblesLayer.querySelectorAll<HTMLElement>('[data-grill]').forEach((node) => {
         node.addEventListener('click', () => {
           this.engine.selectGrill(Number(node.dataset.grill));
+        });
+      });
+      this.bubblesLayer.querySelectorAll<HTMLElement>('[data-pay-cust]').forEach((node) => {
+        node.addEventListener('click', () => {
+          this.engine.openCashDrawerForCustomer(Number(node.dataset.payCust));
         });
       });
     }
@@ -477,7 +684,7 @@ export class HudOverlay {
           <div class="modal-card" style="max-width:420px;text-align:center">
             <h2 class="modal-title">Tạm Dừng</h2>
             <p style="margin:10px 0 20px;color:rgba(255,238,204,0.85);font-size:14px;line-height:1.5">
-              Phím tắt: <b>0</b> đặt bánh • <b>1–8</b> nhân & sốt • <b>F</b> quạt • <b>R</b> xoay • <b>Space</b> gấp & giao • <b>V</b> đổi góc nhìn • <b>WASD</b> đi lại • <b>Q/E</b> xoay người • <b>G</b> nựng • <b>H</b> cho ăn • <b>B</b> sủa
+              Phím tắt: <b>0</b> đặt bánh • <b>1–9, -, =</b> nhân & sốt • <b>F</b> quạt • <b>R</b> xoay • <b>Space</b> gấp & giao • <b>C</b> mở két tiền • <b>V</b> đổi góc nhìn • <b>WASD</b> đi lại • <b>Q/E</b> xoay người • <b>G</b> nựng • <b>H</b> cho ăn • <b>B</b> sủa
             </p>
             <div class="modal-actions">
               <button class="btn-primary" id="btn-resume">Tiếp Tục Bán</button>

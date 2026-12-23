@@ -41,6 +41,45 @@ export const INGREDIENTS: IngredientDef[] = [
     minCount: 3,
   },
   {
+    id: 'pork',
+    name: 'Thịt băm',
+    shortName: 'Thịt băm',
+    category: 'topping',
+    color: '#a8553a',
+    accentColor: '#d98a6c',
+    unlockDay: 1,
+    priceBonus: 7000,
+    hotkey: '4',
+    hint: 'Rắc thịt băm xào thơm',
+    minCount: 3,
+  },
+  {
+    id: 'beef',
+    name: 'Khô bò',
+    shortName: 'Khô bò',
+    category: 'topping',
+    color: '#8c231c',
+    accentColor: '#d95a4b',
+    unlockDay: 1,
+    priceBonus: 8000,
+    hotkey: '5',
+    hint: 'Rắc khô bò xé sợi cay',
+    minCount: 3,
+  },
+  {
+    id: 'corn',
+    name: 'Bắp ngọt',
+    shortName: 'Bắp ngọt',
+    category: 'topping',
+    color: '#ffd43b',
+    accentColor: '#f59f00',
+    unlockDay: 1,
+    priceBonus: 5000,
+    hotkey: '6',
+    hint: 'Rắc hạt bắp Mỹ ngọt bùi',
+    minCount: 3,
+  },
+  {
     id: 'shrimp',
     name: 'Tép khô',
     shortName: 'Tép khô',
@@ -49,7 +88,7 @@ export const INGREDIENTS: IngredientDef[] = [
     accentColor: '#ffd1bd',
     unlockDay: 2,
     priceBonus: 6000,
-    hotkey: '4',
+    hotkey: '7',
     hint: 'Rắc tép khô rang',
     minCount: 3,
   },
@@ -62,7 +101,7 @@ export const INGREDIENTS: IngredientDef[] = [
     accentColor: '#f5b82e',
     unlockDay: 2,
     priceBonus: 8000,
-    hotkey: '5',
+    hotkey: '8',
     hint: 'Rắc phô mai tan chảy',
     minCount: 3,
   },
@@ -75,7 +114,7 @@ export const INGREDIENTS: IngredientDef[] = [
     accentColor: '#f3d19c',
     unlockDay: 3,
     priceBonus: 7000,
-    hotkey: '6',
+    hotkey: '9',
     hint: 'Phủ ruốc heo bông xốp',
     minCount: 3,
   },
@@ -88,7 +127,7 @@ export const INGREDIENTS: IngredientDef[] = [
     accentColor: '#ff6b6b',
     unlockDay: 1,
     priceBonus: 2000,
-    hotkey: '7',
+    hotkey: '-',
     hint: 'Xịt tương ớt cay',
     minCount: 2,
   },
@@ -101,7 +140,7 @@ export const INGREDIENTS: IngredientDef[] = [
     accentColor: '#f2d99b',
     unlockDay: 1,
     priceBonus: 2000,
-    hotkey: '8',
+    hotkey: '=',
     hint: 'Xịt sốt béo ngậy',
     minCount: 2,
   },
@@ -309,3 +348,57 @@ export const COOK_MIN_SERVE = 0.48;
 export const COOK_GOLDEN_START = 0.64;
 export const COOK_GOLDEN_END = 0.90;
 export const COOK_BURNT = 1.04;
+
+export interface BanknoteSpec {
+  value: number;
+  label: string;
+  bg: string;
+  accent: string;
+  fg: string;
+}
+
+export const BANKNOTES: BanknoteSpec[] = [
+  { value: 200000, label: '200k', bg: '#d97757', accent: '#9e2b25', fg: '#fff8f0' },
+  { value: 100000, label: '100k', bg: '#4b9b6a', accent: '#235e3a', fg: '#f4fff6' },
+  { value: 50000, label: '50k', bg: '#c8738e', accent: '#83324d', fg: '#fff0f6' },
+  { value: 20000, label: '20k', bg: '#3e8ed0', accent: '#1d4f7a', fg: '#f0f8ff' },
+  { value: 10000, label: '10k', bg: '#c5a147', accent: '#755a16', fg: '#fff9e6' },
+  { value: 5000, label: '5k', bg: '#5a7ea6', accent: '#2d4663', fg: '#f1f5f9' },
+  { value: 2000, label: '2k', bg: '#8a857e', accent: '#4f4a45', fg: '#fafaf9' },
+  { value: 1000, label: '1k', bg: '#a38970', accent: '#5c4734', fg: '#fef3c7' },
+];
+
+export const BANK_NAMES = ['MB Bank', 'Vietcombank', 'Techcombank', 'MoMo', 'BIDV', 'ACB'];
+
+export const TRANSFER_GOOD_NOTES = [
+  'Tra tien banh trang Em Tuyen',
+  'Ung ho quan hem ngon ba chay',
+  'Banh trang nuong them xiu bo',
+  'Chuyen khoan khong tien mat nha em',
+  'Cam on Em Tuyen nha',
+];
+
+export const TRANSFER_FUNNY_NOTES = [
+  'Tra tien no hom qua',
+  'Gop tien mua xuong cho Cau Vang',
+  'An banh trang quen mang vi hihi',
+  'Chuyen khoan cho Anh Hai Pho',
+];
+
+export const CHANGE_OK_PHRASES = [
+  'Đủ tiền thối rồi, cảm ơn em!',
+  'Tính nhanh quá ha, chuẩn không cần chỉnh!',
+  'Nhận đủ tiền thối nha, chúc em đắt hàng!',
+];
+
+export const CHANGE_SHORT_PHRASES = [
+  'Ủa sao thiếu tiền thối vậy em?',
+  'Đếm kỹ lại giùm đi em ơi, thiếu rồi!',
+  'Khoan... hình như đưa thiếu tiền thối nha!',
+];
+
+export const CHANGE_OVER_PHRASES = [
+  'Ủa em thối dư rồi nè, lời quá ta!',
+  'Nay em Tuyền hào phóng thối dư luôn!',
+  'Hơi dư rồi á nha, cảm ơn em nhiều!',
+];

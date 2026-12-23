@@ -42,6 +42,9 @@ export class RicePaperCooking {
   // Shared micro-geometries for lush appetizing 3D toppings
   private static geoScallion = new THREE.CylinderGeometry(0.022, 0.022, 0.014, 9);
   private static geoSausage = new THREE.CylinderGeometry(0.042, 0.042, 0.016, 14);
+  private static geoPork = new THREE.DodecahedronGeometry(0.017, 0);
+  private static geoBeef = new THREE.BoxGeometry(0.052, 0.008, 0.014);
+  private static geoCorn = new THREE.SphereGeometry(0.016, 8, 6);
   private static geoShrimp = new THREE.TorusGeometry(0.024, 0.011, 7, 12, Math.PI * 1.45);
   private static geoCheese = new THREE.BoxGeometry(0.038, 0.018, 0.034);
   private static geoFloss = new THREE.DodecahedronGeometry(0.028, 1);
@@ -215,8 +218,8 @@ export class RicePaperCooking {
       return true;
     }
 
-    // Add 1-2 tactile chunky 3D pieces per sprinkle tap
-    const pieces = id === 'sausage' ? 1 : 2;
+    // Add 1-3 tactile chunky 3D pieces per sprinkle tap
+    const pieces = id === 'sausage' ? 1 : id === 'pork' || id === 'beef' || id === 'corn' ? 3 : 2;
     for (let i = 0; i < pieces; i++) {
       const jitterR = i === 0 ? 0.028 : 0.072;
       const a = Math.random() * Math.PI * 2;
@@ -305,6 +308,41 @@ export class RicePaperCooking {
         );
         grp.add(outer, inner);
         return grp;
+      }
+      case 'pork': {
+        const m = new THREE.Mesh(
+          RicePaperCooking.geoPork,
+          new THREE.MeshStandardMaterial({
+            color: Math.random() > 0.45 ? 0xa35035 : 0xb86240,
+            roughness: 0.65,
+          }),
+        );
+        m.scale.set(1.0 + Math.random() * 0.4, 0.72, 0.9 + Math.random() * 0.4);
+        return m;
+      }
+      case 'beef': {
+        const grp = new THREE.Group();
+        const m1 = new THREE.Mesh(
+          RicePaperCooking.geoBeef,
+          new THREE.MeshStandardMaterial({
+            color: Math.random() > 0.4 ? 0x8f221b : 0xab2e24,
+            roughness: 0.74,
+          }),
+        );
+        m1.scale.set(0.85 + Math.random() * 0.4, 1, 0.9 + Math.random() * 0.3);
+        grp.add(m1);
+        return grp;
+      }
+      case 'corn': {
+        const m = new THREE.Mesh(
+          RicePaperCooking.geoCorn,
+          new THREE.MeshStandardMaterial({
+            color: Math.random() > 0.35 ? 0xffd43b : 0xfab005,
+            roughness: 0.32,
+          }),
+        );
+        m.scale.set(1.05, 0.72, 0.9);
+        return m;
       }
       case 'shrimp': {
         return new THREE.Mesh(

@@ -3,9 +3,14 @@ import { sound } from './audio';
 import {
   ANGRY_PHRASES,
   ARRIVING_GREETINGS,
+  BANK_NAMES,
+  BANKNOTES,
   BASE_PRICE,
   BURNING_CHATTER,
   BURNT_PHRASES,
+  CHANGE_OK_PHRASES,
+  CHANGE_OVER_PHRASES,
+  CHANGE_SHORT_PHRASES,
   COOK_BURNT,
   COOK_GOLDEN_END,
   COOK_GOLDEN_START,
@@ -23,6 +28,8 @@ import {
   OK_PHRASES,
   pickRandomLine,
   RIDER_ARRIVING_GREETINGS,
+  TRANSFER_FUNNY_NOTES,
+  TRANSFER_GOOD_NOTES,
   UPGRADES,
   WAITING_CHATTER,
   WRONG_PHRASES,
@@ -36,12 +43,15 @@ import { createFirstPersonHands, createVendor, type FpHands, type VendorRig } fr
 import { createGlowSprite } from './textures';
 import type {
   ActiveTool,
+  BankTransferIssue,
   DaySummary,
   FloatingTextEvent,
   GameMode,
   GamePhase,
   HudSnapshot,
   IngredientId,
+  PaymentKind,
+  PendingPayment,
   UpgradeId,
   UpgradeState,
   ViewMode,
@@ -140,6 +150,13 @@ export class GameEngine {
   private lastLocalY = 0;
   private canvasPointerId: number | null = null;
   private counterFov = 46;
+  private cashDrawerOpen = false;
+  private pendingPayments: PendingPayment[] = [];
+  private activePaymentIndex = 0;
+  private changeTray: number[] = [];
+  private cashEarnedToday = 0;
+  private qrEarnedToday = 0;
+  private nextPaymentId = 1;
 
   private upgrades: UpgradeState = {
     doubleGrill: false,
@@ -549,6 +566,225 @@ export class GameEngine {
     this.corgi.bark();
   }
 
+  public openCashDrawer(paymentIndex?: number): void {
+    if (this.phase !== 'playing') return;
+    sound.unlock();
+    sound.playDrawerOpen();
+    this.cashDrawerOpen = true;
+    this.env.setDrawerOpen(true);
+    if (paymentIndex !== undefined && paymentIndex >= 0 && paymentIndex < this.pendingPayments.length) {
+      this.activePaymentIndex = paymentIndex;
+    } else if (this.activePaymentIndex >= this.pendingPayments.length) {
+      this.activePaymentIndex = Math.max(0, this.pendingPayments.length - 1);
+    }
+    this.changeTray = [];
+    this.emitHud();
+  }
+
+  public openCashDrawerForCustomer(customerId: number): void {
+    const idx = this.pendingPayments.findIndex((p) => p.customerId === customerId);
+    this.openCashDrawer(idx >= 0 ? idx : undefined);
+  }
+
+  public closeCashDrawer(): void {
+    if (!this.cashDrawerOpen) return;
+    sound.playClick();
+    this.cashDrawerOpen = false;
+    this.env.setDrawerOpen(false);
+    this.changeTray = [];
+    this.emitHud();
+  }
+
+  public selectPendingPayment(index: number): void {
+    if (index < 0 || index >= this.pendingPayments.length) return;
+    sound.playClick();
+    this.activePaymentIndex = index;
+    this.changeTray = [];
+    this.emitHud();
+  }
+
+  public addChangeBill(value: number): void {
+    if (!this.cashDrawerOpen) return;
+    sound.unlock();
+    sound.playCashRustle();
+    this.changeTray.push(value);
+    this.emitHud();
+  }
+
+  public removeChangeBill(trayIndex: number): void {
+    if (!this.cashDrawerOpen || trayIndex < 0 || trayIndex >= this.changeTray.length) return;
+    sound.playClick();
+    this.changeTray.splice(trayIndex, 1);
+    this.emitHud();
+  }
+
+  public clearChangeBills(): void {
+    if (!this.cashDrawerOpen) return;
+    sound.playClick();
+    this.changeTray = [];
+    this.emitHud();
+  }
+
+  private finalizeCustomerPayment(
+    payment: PendingPayment,
+    earnedCoins: number,
+    happy: boolean,
+    reaction: string,
+    floatSub?: string,
+    floatColor = '#ffe066',
+  ): void {
+    this.coins += earnedCoins;
+    this.dayRevenue += Math.min(earnedCoins, payment.orderPrice);
+    this.dayTips += Math.max(0, earnedCoins - payment.orderPrice);
+    if (payment.kind === 'cash_change') this.cashEarnedToday += earnedCoins;
+    else this.qrEarnedToday += earnedCoins;
+
+    const cust = this.customers.find((c) => c.id === payment.customerId);
+    if (cust) {
+      cust.heldCash.visible = false;
+      cust.heldPhone.visible = false;
+      cust.state = happy ? 'happy' : 'angry';
+      cust.angryLeave = !happy;
+      cust.stateTimer = 1.75;
+      cust.reactionText = reaction;
+      cust.speechLine = reaction;
+      cust.bubbleScale = 1.2;
+      const popupPos = cust.group.position.clone();
+      popupPos.y += 1.85;
+      this.spawnFloatingAtWorld(
+        popupPos,
+        earnedCoins > 0 ? `+${formatVND(earnedCoins)}` : '0đ!',
+        floatSub,
+        floatColor,
+      );
+    }
+
+    const idx = this.pendingPayments.findIndex((p) => p.id === payment.id);
+    if (idx >= 0) this.pendingPayments.splice(idx, 1);
+    this.changeTray = [];
+    this.activePaymentIndex = Math.min(this.activePaymentIndex, Math.max(0, this.pendingPayments.length - 1));
+    if (this.pendingPayments.length === 0) {
+      this.cashDrawerOpen = false;
+      this.env.setDrawerOpen(false);
+    }
+    this.emitHud();
+  }
+
+  public confirmCashChange(): void {
+    const p = this.pendingPayments[this.activePaymentIndex];
+    if (!p || p.kind !== 'cash_change') return;
+    sound.unlock();
+    const given = this.changeTray.reduce((acc, v) => acc + v, 0);
+    const diff = given - p.needChange;
+
+    if (diff === 0) {
+      sound.playCoinChime(this.combo);
+      this.env.pulseCoinTin();
+      this.spawnParticleBurst(this.env.coinBurstOrigin, 0xffd43b, 12);
+      const react = pickRandomLine(CHANGE_OK_PHRASES);
+      this.statusTip = `Thối chuẩn ${formatVND(p.needChange)}! Thu đủ ${formatVND(p.totalDue)}.`;
+      this.finalizeCustomerPayment(p, p.totalDue, true, react, 'Thối tiền chuẩn xác!', '#69f0ae');
+    } else if (diff < 0) {
+      sound.playError();
+      const short = -diff;
+      const react = pickRandomLine(CHANGE_SHORT_PHRASES);
+      const kept = Math.max(0, p.totalDue - short);
+      this.rating = Math.max(2.0, this.rating - 0.12);
+      this.statusTip = `Thối thiếu ${formatVND(short)} — bị trừ vào phần thu còn ${formatVND(kept)}!`;
+      this.finalizeCustomerPayment(p, kept, false, react, `Thiếu thối -${formatVND(short)}`, '#ff8787');
+    } else {
+      sound.playCoinChime(1);
+      this.env.pulseCoinTin();
+      const kept = Math.max(0, p.totalDue - diff);
+      const react = pickRandomLine(CHANGE_OVER_PHRASES);
+      this.statusTip = `Ối thối dư mất ${formatVND(diff)}! Còn thu ${formatVND(kept)}.`;
+      this.finalizeCustomerPayment(p, kept, true, react, `Thối dư ${formatVND(diff)}`, '#ffd43b');
+    }
+  }
+
+  public confirmBankTransfer(accepted: boolean): void {
+    const p = this.pendingPayments[this.activePaymentIndex];
+    if (!p || p.kind !== 'bank_qr') return;
+    sound.unlock();
+    const hasProblem =
+      p.issue === 'short_zero' ||
+      p.issue === 'short_amount' ||
+      p.issue === 'wrong_recipient' ||
+      p.issue === 'pending_status' ||
+      p.issue === 'old_date';
+
+    if (accepted) {
+      if (!hasProblem) {
+        const earned = p.issue === 'bonus_tip' ? p.transferAmount : p.totalDue;
+        sound.playTingTing();
+        this.env.pulseQrStand();
+        this.spawnParticleBurst(this.env.coinBurstOrigin, 0x69f0ae, 12);
+        const react =
+          p.issue === 'bonus_tip'
+            ? 'Khỏi thối nha, mua thêm xương cho Cậu Vàng!'
+            : 'Ting ting chuẩn rồi, cảm ơn em Tuyền!';
+        this.statusTip = `Đã nhận chuyển khoản +${formatVND(earned)} (${p.bankName})!`;
+        this.finalizeCustomerPayment(
+          p,
+          earned,
+          true,
+          react,
+          p.issue === 'bonus_tip' ? 'Khách boa thêm qua QR!' : `Ting ting ${p.bankName}!`,
+          '#69f0ae',
+        );
+      } else if (p.issue === 'short_zero' || p.issue === 'short_amount') {
+        sound.playError();
+        this.rating = Math.max(2.0, this.rating - 0.14);
+        this.statusTip = `Ối! Khách chuyển thiếu còn ${formatVND(p.transferAmount)} mà đã bấm nhận rồi!`;
+        this.finalizeCustomerPayment(
+          p,
+          p.transferAmount,
+          true,
+          'Hihi đi lẹ kẻo em Tuyền phát hiện!',
+          `Bị hụt -${formatVND(p.totalDue - p.transferAmount)}!`,
+          '#ff8787',
+        );
+      } else {
+        sound.playError();
+        this.rating = Math.max(2.0, this.rating - 0.22);
+        this.statusTip = 'Ôi toang! Chưa vào tiền (bill cũ / sai tên / đang chờ) — mất đơn rồi!';
+        this.finalizeCustomerPayment(
+          p,
+          0,
+          false,
+          'Ủa cảm ơn em nha, bái bai!',
+          'Dính bill giả / chưa ting!',
+          '#ff5252',
+        );
+      }
+      return;
+    }
+
+    // Player clicked "Báo sai / Chưa nhận"
+    if (hasProblem) {
+      sound.playTingTing();
+      this.env.pulseQrStand();
+      p.fixedOnce = true;
+      p.issue = 'none';
+      p.tipAmount += 5000;
+      p.totalDue += 5000;
+      p.transferAmount = p.totalDue;
+      p.recipientName = 'NGUYEN THI TUYEN';
+      p.transferStatus = 'Giao dịch thành công';
+      p.transferTimeLabel = 'Vừa chuyển lại • Hôm nay';
+      p.transferNote = 'Xin loi em Tuyen nhe, chuyen du +5k ne!';
+      p.feedbackMsg =
+        'Bắt bài chuẩn quá! Khách xin lỗi và vừa chuyển bù đủ (tặng thêm +5.000đ) — bấm Đã nhận nhé!';
+      this.statusTip = 'Khách chuyển lại đúng bill rồi! Kiểm tra lại rồi bấm ✓ Đã nhận!';
+      this.emitHud();
+    } else {
+      sound.playError();
+      this.rating = Math.max(2.0, this.rating - 0.04);
+      p.feedbackMsg = 'Ơ bill này đúng tên NGUYEN THI TUYEN, đủ tiền và Thành công rồi mà em! Bấm ✓ Đã nhận nhé.';
+      this.emitHud();
+    }
+  }
+
   public dispose(): void {
     cancelAnimationFrame(this.rafId);
     window.removeEventListener('resize', this.handleResize);
@@ -584,6 +820,13 @@ export class GameEngine {
 
   private startDayShift(): void {
     this.clearCustomersAndOrders();
+    this.cashDrawerOpen = false;
+    this.env.setDrawerOpen(false);
+    this.pendingPayments = [];
+    this.activePaymentIndex = 0;
+    this.changeTray = [];
+    this.cashEarnedToday = 0;
+    this.qrEarnedToday = 0;
     this.grills.forEach((g) => {
       g.clearPaper();
       g.fanBoost = 0;
@@ -612,6 +855,10 @@ export class GameEngine {
     this.customers.length = 0;
     this.flyingBags.forEach((b) => this.scene.remove(b.mesh));
     this.flyingBags.length = 0;
+    this.pendingPayments = [];
+    this.changeTray = [];
+    this.cashDrawerOpen = false;
+    this.env.setDrawerOpen(false);
   }
 
   private tryPlacePaperOnEmptyGrill(preferredIndex?: number): boolean {
@@ -697,59 +944,195 @@ export class GameEngine {
       this.rating = Math.max(2.0, this.rating - 0.1);
     }
 
-    const totalGain = pay + tip;
-    this.coins += totalGain;
-    this.dayRevenue += pay;
-    this.dayTips += tip;
+    const totalGain = Math.round((pay + tip) / 1000) * 1000;
     this.servedCount += 1;
-
     sound.playCrunchFold();
-    sound.playCoinChime(this.combo);
-    this.env.pulseCoinTin();
     this.cameraShake = 0.025;
 
-    // Launch cute folded craft paper bag toward the happy customer!
+    // Launch cute folded craft paper bag toward the customer!
     const bagMesh = this.buildFlyingBagMesh();
     const start = new THREE.Vector3();
     grill.group.getWorldPosition(start);
     start.y += 0.28;
     const end = customer.group.position.clone();
-    end.y += 1.08;
+    end.y += customer.vehicleType !== 'none' ? 0.92 : 1.08;
     bagMesh.position.copy(start);
     this.scene.add(bagMesh);
     this.flyingBags.push({ mesh: bagMesh, start, end, t: 0, customerId: customer.id });
 
-    // Golden sparkle burst at grill + coin tin!
     this.spawnParticleBurst(start, perfect ? 0xffe066 : 0xffb366, perfect ? 18 : 10);
-    this.spawnParticleBurst(this.env.coinBurstOrigin, 0xffd43b, 10);
 
     // Clear grill right away so player can seamlessly grill the next bánh tráng!
     grill.clearPaper();
     this.activeTool = 'paper';
     this.props.setActiveTool('none');
 
-    // Customer celebrates & reacts!
-    customer.state = evalRes.isBurnt ? 'angry' : 'happy';
     customer.angryLeave = evalRes.isBurnt;
-    customer.stateTimer = 1.9;
+    customer.bubbleScale = 1.2;
+
+    if (evalRes.isBurnt) {
+      this.coins += totalGain;
+      this.dayRevenue += pay;
+      this.cashEarnedToday += totalGain;
+      sound.playCoinChime(0);
+      this.env.pulseCoinTin();
+      customer.state = 'angry';
+      customer.stateTimer = 1.9;
+      customer.reactionText = reaction;
+      customer.speechLine = reaction;
+      const popupPos = customer.group.position.clone();
+      popupPos.y += 1.85;
+      this.spawnFloatingAtWorld(popupPos, `+${formatVND(totalGain)}`, 'Hơi khét!', color);
+      this.statusTip = `Đã giao cho ${customer.name} (+${formatVND(totalGain)})`;
+      this.emitHud();
+      return;
+    }
+
+    const r = Math.random();
+    const payKind: PaymentKind = r < 0.45 ? 'cash_change' : r < 0.85 ? 'bank_qr' : 'exact';
+
+    if (payKind === 'exact') {
+      this.coins += totalGain;
+      this.dayRevenue += pay;
+      this.dayTips += tip;
+      this.cashEarnedToday += totalGain;
+      sound.playCoinChime(this.combo);
+      this.env.pulseCoinTin();
+      this.spawnParticleBurst(this.env.coinBurstOrigin, 0xffd43b, 10);
+      customer.state = 'happy';
+      customer.paymentKind = 'exact';
+      customer.stateTimer = 1.9;
+      customer.reactionText = reaction;
+      customer.speechLine = `${reaction} (Tiền lẻ vừa đủ!)`;
+      const popupPos = customer.group.position.clone();
+      popupPos.y += 1.85;
+      this.spawnFloatingAtWorld(
+        popupPos,
+        `+${formatVND(totalGain)}`,
+        perfect ? (this.combo > 1 ? `Hoàn hảo • x${this.combo}!` : 'Vàng giòn hoàn hảo!') : undefined,
+        color,
+      );
+      this.statusTip = perfect
+        ? `Quá đỉnh! Khách khen "${reaction}" (+${formatVND(totalGain)})`
+        : `Đã giao cho ${customer.name} (+${formatVND(totalGain)})`;
+      this.emitHud();
+      return;
+    }
+
+    // Defer payment to Cash Register Drawer or QR Bank Check!
+    customer.state = 'paying';
+    customer.paymentKind = payKind;
     customer.reactionText = reaction;
-    customer.speechLine = reaction;
-    customer.bubbleScale = 1.25;
 
-    const popupPos = customer.group.position.clone();
-    popupPos.y += 1.85;
-    this.spawnFloatingAtWorld(
-      popupPos,
-      `+${formatVND(totalGain)}`,
-      perfect ? (this.combo > 1 ? `Hoàn hảo • x${this.combo}!` : 'Vàng giòn hoàn hảo!') : undefined,
-      color,
-    );
+    if (payKind === 'cash_change') {
+      const bills = [50000, 100000, 200000, 500000].filter((b) => b > totalGain);
+      const pickPool = bills.length > 0 ? bills.slice(0, 3) : [500000];
+      const cashGiven = pickPool[Math.floor(Math.random() * pickPool.length)];
+      const noteSpec = BANKNOTES.find((n) => n.value === cashGiven);
+      const billColor = cashGiven === 500000 ? 0x3b82f6 : new THREE.Color(noteSpec?.bg ?? '#4b9b6a').getHex();
+      (customer.heldCash.material as THREE.MeshStandardMaterial).color.setHex(billColor);
+      customer.heldCash.visible = true;
+      customer.heldPhone.visible = false;
+      customer.speechLine = `${reaction} Thối giùm tờ ${formatVND(cashGiven)} nha!`;
 
-    this.statusTip = perfect
-      ? `Quá đỉnh! Khách khen "${reaction}" (+${formatVND(totalGain)})`
-      : `Đã giao cho ${customer.name} (+${formatVND(totalGain)})`;
+      this.pendingPayments.push({
+        id: this.nextPaymentId++,
+        customerId: customer.id,
+        customerName: customer.name,
+        kind: 'cash_change',
+        orderPrice: pay,
+        tipAmount: tip,
+        totalDue: totalGain,
+        cashGiven,
+        needChange: cashGiven - totalGain,
+        bankName: '',
+        transferAmount: 0,
+        recipientName: 'NGUYEN THI TUYEN',
+        transferStatus: '',
+        transferTimeLabel: '',
+        transferNote: '',
+        issue: 'none',
+        fixedOnce: false,
+        feedbackMsg: '',
+      });
+      this.statusTip = `${customer.name} đưa ${formatVND(cashGiven)}! Bấm 💵 Két tiền (C) hoặc chạm Két trên quầy để thối tiền!`;
+    } else {
+      customer.heldCash.visible = false;
+      customer.heldPhone.visible = true;
+      const qrP = this.buildBankTransferPayment(customer.id, customer.name, pay, tip, totalGain);
+      this.pendingPayments.push(qrP);
+      this.env.pulseQrStand();
+      if (qrP.issue === 'none' || qrP.issue === 'bonus_tip') {
+        sound.playTingTing();
+      }
+      customer.speechLine = `${reaction} Em check ${qrP.bankName} giùm nhé!`;
+      this.statusTip = `${customer.name} quét QR ${qrP.bankName}! Bấm 💵 Két tiền (C) hoặc chạm Mã QR để kiểm tra!`;
+    }
 
     this.emitHud();
+  }
+
+  private buildBankTransferPayment(
+    customerId: number,
+    customerName: string,
+    orderPrice: number,
+    tipAmount: number,
+    totalDue: number,
+  ): PendingPayment {
+    const bankName = BANK_NAMES[Math.floor(Math.random() * BANK_NAMES.length)];
+    const ir = Math.random();
+    let issue: BankTransferIssue = 'none';
+    if (ir < 0.40) issue = 'none';
+    else if (ir < 0.55) issue = 'bonus_tip';
+    else if (ir < 0.67) issue = 'short_zero';
+    else if (ir < 0.77) issue = 'short_amount';
+    else if (ir < 0.85) issue = 'pending_status';
+    else if (ir < 0.93) issue = 'wrong_recipient';
+    else issue = 'old_date';
+
+    let transferAmount = totalDue;
+    let recipientName = 'NGUYEN THI TUYEN';
+    let transferStatus = 'Giao dịch thành công';
+    let transferTimeLabel = 'Vừa xong • Hôm nay';
+    let transferNote = pickRandomLine(TRANSFER_GOOD_NOTES);
+
+    if (issue === 'bonus_tip') {
+      transferAmount = Math.ceil((totalDue + 10000) / 10000) * 10000;
+      transferNote = 'Boa em Tuyen mua xuong cho Cau Vang!';
+    } else if (issue === 'short_zero') {
+      transferAmount = Math.max(2000, Math.round(totalDue / 10000) * 1000);
+    } else if (issue === 'short_amount') {
+      transferAmount = Math.max(5000, totalDue - 10000);
+    } else if (issue === 'pending_status') {
+      transferStatus = 'Đang chờ xử lý...';
+      transferNote = pickRandomLine(TRANSFER_FUNNY_NOTES);
+    } else if (issue === 'wrong_recipient') {
+      recipientName = Math.random() < 0.5 ? 'TIEM PHO ANH HAI' : 'TRAN VAN HAI';
+      transferNote = 'Tra tien an sang hihi';
+    } else if (issue === 'old_date') {
+      transferTimeLabel = '14/08/2025 • 18:12 (Cũ)';
+    }
+
+    return {
+      id: this.nextPaymentId++,
+      customerId,
+      customerName,
+      kind: 'bank_qr',
+      orderPrice,
+      tipAmount,
+      totalDue,
+      cashGiven: 0,
+      needChange: 0,
+      bankName,
+      transferAmount,
+      recipientName,
+      transferStatus,
+      transferTimeLabel,
+      transferNote,
+      issue,
+      fixedOnce: false,
+      feedbackMsg: '',
+    };
   }
 
   private buildFlyingBagMesh(): THREE.Group {
@@ -930,6 +1313,11 @@ export class GameEngine {
       this.dogBark();
       return;
     }
+    if (k === 'c') {
+      if (this.cashDrawerOpen) this.closeCashDrawer();
+      else this.openCashDrawer();
+      return;
+    }
     if (e.key === ' ') {
       e.preventDefault();
       this.serveSelectedGrill();
@@ -946,12 +1334,17 @@ export class GameEngine {
         this.emitHud();
       }
     } else if (e.key === 'Escape') {
-      this.togglePause();
+      if (this.cashDrawerOpen) this.closeCashDrawer();
+      else this.togglePause();
     } else {
       const idx = Number.parseInt(e.key, 10) - 1;
-      const map: IngredientId[] = ['egg', 'scallion', 'sausage', 'shrimp', 'cheese', 'floss', 'chili', 'mayo'];
+      const map: IngredientId[] = ['egg', 'scallion', 'sausage', 'pork', 'beef', 'corn', 'shrimp', 'cheese', 'floss'];
       if (idx >= 0 && idx < map.length) {
         this.selectTool(map[idx]);
+      } else if (e.key === '-') {
+        this.selectTool('chili');
+      } else if (e.key === '=' || e.key === '+') {
+        this.selectTool('mayo');
       } else if (e.key === '0' || e.key === 'p' || e.key === 'P') {
         this.selectTool('paper');
       }
@@ -982,7 +1375,13 @@ export class GameEngine {
   }
 
   private getInteractiveObjects(): THREE.Object3D[] {
-    const list: THREE.Object3D[] = [this.props.paperStack, this.props.fanGroup, this.env.trashTarget];
+    const list: THREE.Object3D[] = [
+      this.props.paperStack,
+      this.props.fanGroup,
+      this.env.trashTarget,
+      this.env.cashTarget,
+      this.env.qrTarget,
+    ];
     this.props.trays.forEach((t) => list.push(t));
     this.grills.forEach((g) => {
       if (g.unlocked) {
@@ -1039,6 +1438,10 @@ export class GameEngine {
     }
     if (data.action === 'trash') {
       this.trashSelectedGrill();
+      return;
+    }
+    if (data.action === 'cashRegister') {
+      this.openCashDrawer();
       return;
     }
     if (data.action === 'grill' || data.action === 'paper') {
@@ -1264,6 +1667,18 @@ export class GameEngine {
   }
 
   private endDayShift(): void {
+    // Auto-settle any uncollected cash/QR checkouts at closing time so revenue is never lost
+    for (const p of [...this.pendingPayments]) {
+      this.coins += p.totalDue;
+      this.dayRevenue += p.orderPrice;
+      this.dayTips += p.tipAmount;
+      if (p.kind === 'cash_change') this.cashEarnedToday += p.totalDue;
+      else this.qrEarnedToday += p.totalDue;
+    }
+    this.pendingPayments = [];
+    this.changeTray = [];
+    this.cashDrawerOpen = false;
+    this.env.setDrawerOpen(false);
     this.phase = 'dayEnd';
     sound.setSizzleIntensity(0);
     const total = this.dayRevenue + this.dayTips;
@@ -1329,7 +1744,7 @@ export class GameEngine {
       c.quoteTimer = 4.2 + Math.random() * 2.2;
     }
 
-    if (this.phase === 'playing' && this.mode === 'shift') {
+    if (this.phase === 'playing' && this.mode === 'shift' && !this.cashDrawerOpen) {
       c.patience -= dt;
       if (c.patience <= 0) {
         c.patience = 0;
@@ -1444,6 +1859,25 @@ export class GameEngine {
       c.elbowR.rotation.x = lerpTo(c.elbowR.rotation.x, elbowRX);
       c.headGroup.rotation.x = lerpTo(c.headGroup.rotation.x, headX);
       c.headGroup.rotation.y = lerpTo(c.headGroup.rotation.y, headY);
+      c.bubbleScale += (1 - c.bubbleScale) * Math.min(1, dt * 10);
+      return false;
+    }
+
+    if (c.state === 'paying') {
+      c.group.rotation.z = lerpTo(c.group.rotation.z, 0.045);
+      c.bodyRoot.position.y = baseSeatY + (isScooter ? Math.sin(t * 28) * 0.0025 : 0);
+      c.legL.rotation.x = lerpTo(c.legL.rotation.x, -0.18);
+      c.legL.rotation.z = lerpTo(c.legL.rotation.z, -0.22);
+      c.kneeL.rotation.x = lerpTo(c.kneeL.rotation.x, 0.20);
+      c.legR.rotation.x = lerpTo(c.legR.rotation.x, -0.58);
+      c.kneeR.rotation.x = lerpTo(c.kneeR.rotation.x, 0.88);
+      c.armL.rotation.x = lerpTo(c.armL.rotation.x, -0.78 + Math.sin(t * 2.5) * 0.05);
+      c.armL.rotation.z = lerpTo(c.armL.rotation.z, -0.15);
+      c.elbowL.rotation.x = lerpTo(c.elbowL.rotation.x, -0.82);
+      c.armR.rotation.x = lerpTo(c.armR.rotation.x, -0.68);
+      c.elbowR.rotation.x = lerpTo(c.elbowR.rotation.x, -0.25);
+      c.headGroup.rotation.y = lerpTo(c.headGroup.rotation.y, stallHeadYaw);
+      c.headGroup.rotation.x = lerpTo(c.headGroup.rotation.x, Math.sin(t * 2.4) * 0.05);
       c.bubbleScale += (1 - c.bubbleScale) * Math.min(1, dt * 10);
       return false;
     }
@@ -1651,6 +2085,22 @@ export class GameEngine {
       return false;
     }
 
+    if (c.state === 'paying') {
+      c.group.position.y = Math.sin(t * 2.3) * 0.012;
+      c.group.rotation.x = lerpTo(c.group.rotation.x, 0.04);
+      c.group.rotation.y = lerpTo(c.group.rotation.y, 0);
+      c.headGroup.rotation.x = lerpTo(c.headGroup.rotation.x, Math.sin(t * 2.5) * 0.05);
+      c.headGroup.rotation.y = lerpTo(c.headGroup.rotation.y, Math.sin(t * 1.1) * 0.08);
+      // Left hand holds out crisp banknote or bright QR phone toward counter
+      c.armL.rotation.x = lerpTo(c.armL.rotation.x, -0.78 + Math.sin(t * 2.8) * 0.05);
+      c.armL.rotation.z = lerpTo(c.armL.rotation.z, -0.10);
+      c.elbowL.rotation.x = lerpTo(c.elbowL.rotation.x, -0.82);
+      c.armR.rotation.x = lerpTo(c.armR.rotation.x, -0.15);
+      c.elbowR.rotation.x = lerpTo(c.elbowR.rotation.x, -0.45);
+      c.bubbleScale += (1 - c.bubbleScale) * Math.min(1, dt * 10);
+      return false;
+    }
+
     if (c.state === 'happy' || c.state === 'angry') {
       c.stateTimer -= dt;
       c.group.rotation.x = lerpTo(c.group.rotation.x, c.state === 'happy' ? -0.03 : 0.04);
@@ -1786,15 +2236,16 @@ export class GameEngine {
     this.corgi.update(dt, this.elapsed, this.phase === 'playing');
 
     if (this.phase === 'playing') {
+      const worldDt = this.cashDrawerOpen ? 0 : dt;
       if (this.mode === 'shift') {
-        this.dayTimer += dt;
+        this.dayTimer += worldDt;
         if (this.dayTimer >= DAY_DURATION_SEC) {
           this.endDayShift();
         }
       }
 
-      // Spawn customers at a cozy steady rhythm
-      this.spawnTimer -= dt;
+      // Spawn customers at a cozy steady rhythm (paused while checking cash/QR)
+      this.spawnTimer -= worldDt;
       const activeCustomers = this.customers.filter((c) => c.state !== 'leaving').length;
       const maxSlots = this.mode === 'free' ? 2 : Math.min(3, this.day === 1 ? 2 : 3);
       if (this.spawnTimer <= 0 && activeCustomers < maxSlots) {
@@ -1802,14 +2253,14 @@ export class GameEngine {
         this.spawnTimer = this.mode === 'free' ? 6 : Math.max(5.5, 11.5 - this.day * 1.1);
       }
 
-      // Update grills & dynamic sizzle audio!
+      // Update grills & pause heat while counting change / checking bank transfer!
       let maxHeatAudio = 0;
       let anyBoost = false;
       for (const g of this.grills) {
         if (!g.unlocked) continue;
-        if (g.fanBoost > 0) g.fanBoost = Math.max(0, g.fanBoost - dt);
-        g.update(dt, this.elapsed, g.fanBoost > 0, this.upgrades.turboFan);
-        if (g.hasPaper) {
+        if (g.fanBoost > 0) g.fanBoost = Math.max(0, g.fanBoost - worldDt);
+        g.update(worldDt, this.elapsed, !this.cashDrawerOpen && g.fanBoost > 0, this.upgrades.turboFan);
+        if (g.hasPaper && !this.cashDrawerOpen) {
           maxHeatAudio = Math.max(maxHeatAudio, 0.42 + g.paper.cookProgress * 0.55);
           if (g.fanBoost > 0) anyBoost = true;
         }
@@ -1941,6 +2392,7 @@ export class GameEngine {
           patience: c.maxPatience > 0 ? c.patience / c.maxPatience : 1,
           maxPatience: c.maxPatience,
           state: c.state,
+          paymentKind: c.paymentKind,
           reactionText: c.reactionText,
           speechLine: c.speechLine,
           price: c.price,
@@ -1990,6 +2442,12 @@ export class GameEngine {
       currentTrack: sound.getCurrentTrackIndex(),
       viewMode: this.viewMode,
       dogHungry: this.corgi.isHungry(),
+      cashDrawerOpen: this.cashDrawerOpen,
+      pendingPayments: this.pendingPayments.map((p) => ({ ...p })),
+      activePaymentIndex: this.activePaymentIndex,
+      changeTray: [...this.changeTray],
+      cashEarnedToday: this.cashEarnedToday,
+      qrEarnedToday: this.qrEarnedToday,
       grills,
       orders,
       upgrades: { ...this.upgrades },

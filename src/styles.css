@@ -530,18 +530,21 @@ button:disabled {
 .dock-row {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   flex-wrap: nowrap;
-  gap: 7px;
-  padding: 8px 12px;
-  border-radius: 22px;
+  gap: 5px;
+  padding: 7px 10px;
+  border-radius: 20px;
   background: rgba(34, 19, 15, 0.86);
   border: 2px solid rgba(255, 218, 140, 0.36);
   backdrop-filter: blur(12px);
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
   pointer-events: auto;
-  max-width: 98vw;
+  max-width: calc(100vw - 290px);
+  overflow-x: auto;
+  scrollbar-width: none;
 }
+.dock-row::-webkit-scrollbar { display: none; }
 
 .action-dock {
   position: absolute;
@@ -571,27 +574,27 @@ button:disabled {
 
 .ing-btn {
   position: relative;
-  min-width: 72px;
-  height: 74px;
-  padding: 7px 8px 5px;
-  border-radius: 15px;
+  min-width: 62px;
+  height: 68px;
+  padding: 6px 6px 4px;
+  border-radius: 14px;
   background: rgba(255, 245, 224, 0.11);
   border: 1.5px solid rgba(255, 232, 180, 0.22);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 2px;
   flex-shrink: 0;
 }
 
 .ing-btn svg {
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
 }
 
 .ing-btn span {
-  font-size: 12.5px;
+  font-size: 11px;
   font-weight: 700;
   color: #fff3d6;
   white-space: nowrap;
@@ -1021,7 +1024,7 @@ html.compact .icon-btn { width: 32px; height: 32px; border-radius: 10px; }
 html.compact .icon-btn svg { width: 16px; height: 16px; }
 
 html.compact .bottom-dock { bottom: calc(6px + env(safe-area-inset-bottom)); gap: 5px; }
-html.compact .dock-row { padding: 5px 7px; gap: 4px; border-radius: 16px; }
+html.compact .dock-row { padding: 5px 7px; gap: 4px; border-radius: 16px; max-width: calc(100vw - 116px); }
 html.compact .ing-btn { min-width: 45px; width: 45px; height: 45px; padding: 3px; border-radius: 11px; }
 html.compact .ing-btn svg { width: 28px; height: 28px; }
 html.compact .ing-btn span { display: none; }
@@ -1094,3 +1097,365 @@ html.compact .upgrade-list { gap: 5px; margin-bottom: 10px; }
 html.compact.narrow .tip-toast { display: none; }
 html.compact.narrow .ing-btn { width: 40px; min-width: 40px; height: 40px; }
 html.compact.narrow .ing-btn svg { width: 25px; height: 25px; }
+
+/* ==================== CASH REGISTER & BANK QR MODAL ==================== */
+.side-btn { position: relative; }
+.side-btn.active-cash {
+  border-color: #ffe066;
+  background: rgba(120, 72, 24, 0.92);
+}
+.cash-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 99px;
+  background: #e03131;
+  color: #fff;
+  border: 1.5px solid #fff3bf;
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+}
+
+.order-bubble.paying {
+  pointer-events: auto;
+  cursor: pointer;
+  border-color: #2f9e44;
+  background: linear-gradient(180deg, #f3fff6, #dcfce7);
+  box-shadow: 0 12px 26px rgba(34, 197, 94, 0.35);
+}
+.order-bubble.paying::after {
+  background: #dcfce7;
+  border-color: #2f9e44;
+}
+.pay-cta-pill {
+  padding: 5px 8px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #2b8a3e, #1b652b);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  text-align: center;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.22);
+}
+
+.register-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 65;
+  pointer-events: none;
+}
+.reg-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(10, 8, 18, 0.56);
+  backdrop-filter: blur(4px);
+  pointer-events: auto;
+}
+.reg-modal {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(680px, 94vw);
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 16px 18px;
+  border-radius: 22px;
+  background: linear-gradient(165deg, #3b2217, #24140f);
+  border: 2px solid rgba(255, 212, 110, 0.52);
+  box-shadow: 0 24px 55px rgba(0, 0, 0, 0.62);
+  color: #fff5df;
+  pointer-events: auto;
+  animation: fadeIn 0.16s ease;
+}
+.reg-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.reg-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.reg-title {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 800;
+  color: #ffe8a3;
+}
+.reg-pause-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 99px;
+  background: rgba(255, 196, 80, 0.16);
+  border: 1px solid rgba(255, 200, 90, 0.35);
+  color: #ffd88a;
+}
+.reg-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.reg-tab {
+  padding: 6px 11px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1.5px solid rgba(255, 224, 150, 0.22);
+  color: #fff0d0;
+  font-size: 12px;
+  font-weight: 700;
+}
+.reg-tab.active {
+  background: linear-gradient(180deg, rgba(255, 214, 102, 0.34), rgba(245, 158, 11, 0.28));
+  border-color: #ffe066;
+  color: #fff;
+}
+
+.reg-cash-grid, .reg-qr-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  gap: 14px;
+  align-items: start;
+}
+.cust-bill-badge {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.38);
+  color: #fff;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.25);
+  margin-bottom: 10px;
+}
+.cust-bill-badge span { font-size: 13px; font-weight: 700; }
+.cust-bill-badge b { font-size: 20px; font-weight: 900; }
+
+.reg-math {
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.24);
+  border: 1px solid rgba(255, 220, 150, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+  font-size: 13px;
+}
+.reg-math > div { display: flex; justify-content: space-between; align-items: center; }
+.reg-math .need-change { font-size: 15px; color: #ffe066; padding-top: 4px; border-top: 1px dashed rgba(255, 224, 150, 0.25); }
+.reg-math .need-change b { font-size: 20px; }
+
+.tray-box {
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(255, 244, 214, 0.08);
+  border: 1.5px solid rgba(255, 220, 140, 0.25);
+}
+.tray-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  margin-bottom: 8px;
+}
+.tray-status { font-weight: 800; padding: 2px 8px; border-radius: 99px; font-size: 11px; }
+.tray-status.exact { background: rgba(64, 192, 87, 0.28); color: #8ce99a; }
+.tray-status.short { background: rgba(255, 190, 60, 0.22); color: #ffd43b; }
+.tray-status.over { background: rgba(255, 90, 90, 0.26); color: #ff8787; }
+
+.tray-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-height: 36px;
+  align-items: center;
+}
+.tray-placeholder { font-size: 11.5px; color: rgba(255, 236, 196, 0.65); }
+.tray-bill {
+  padding: 4px 9px;
+  border-radius: 8px;
+  border: 1.5px solid;
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.25);
+}
+
+.reg-sub { font-size: 12px; font-weight: 700; color: #ffe3a8; margin-bottom: 8px; }
+.drawer-bills-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 7px;
+  margin-bottom: 12px;
+}
+.drawer-bill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 4px;
+  border-radius: 11px;
+  border: 2px solid;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25);
+  transition: transform 0.1s ease;
+}
+.drawer-bill:active { transform: scale(0.95); }
+.drawer-bill .bill-val { font-size: 15px; font-weight: 900; line-height: 1.1; }
+.drawer-bill .bill-sub { font-size: 9.5px; font-weight: 700; opacity: 0.9; }
+
+.reg-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.reg-btn {
+  padding: 9px 14px !important;
+  font-size: 13px !important;
+  border-radius: 12px !important;
+}
+.btn-danger {
+  background: linear-gradient(180deg, #e03131, #b01d1d);
+  color: #fff;
+  font-weight: 800;
+  border: 1.5px solid rgba(255, 190, 190, 0.4);
+  box-shadow: 0 5px 14px rgba(176, 29, 29, 0.4);
+}
+
+/* Bank Transfer Phone Screen */
+.receipt-phone {
+  background: #ffffff;
+  color: #0f172a;
+  border-radius: 18px;
+  border: 4px solid #1e293b;
+  padding: 12px 14px;
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.35);
+}
+.rp-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.rp-bank {
+  font-weight: 900;
+  font-size: 13px;
+  color: #1d4ed8;
+  background: #eff6ff;
+  padding: 3px 9px;
+  border-radius: 8px;
+}
+.rp-badge {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 99px;
+}
+.rp-badge.ok { background: #dcfce7; color: #15803d; }
+.rp-badge.wait { background: #fef3c7; color: #b45309; }
+.rp-amount {
+  font-size: 26px;
+  font-weight: 900;
+  color: #0f172a;
+  text-align: center;
+  padding: 8px 0 10px;
+  border-bottom: 1px dashed #cbd5e1;
+  margin-bottom: 10px;
+}
+.rp-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+.rp-rows > div { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.rp-rows span { color: #64748b; flex-shrink: 0; }
+.rp-rows b { color: #0f172a; text-align: right; }
+.rp-rows em { color: #334155; font-style: italic; text-align: right; }
+
+.receipt-check {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.rc-card {
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(255, 224, 150, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+.rc-title { font-weight: 800; color: #ffe8a3; margin-bottom: 2px; }
+.rc-row { display: flex; justify-content: space-between; gap: 8px; }
+.rc-due { color: #69f0ae; font-size: 16px; }
+.rc-hint, .rc-feedback {
+  padding: 8px 10px;
+  border-radius: 11px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.rc-hint { background: rgba(255, 224, 102, 0.12); border: 1px solid rgba(255, 224, 102, 0.28); color: #fff0c2; }
+.rc-feedback { background: rgba(105, 240, 174, 0.16); border: 1px solid rgba(105, 240, 174, 0.45); color: #d3f9d8; font-weight: 700; }
+
+.reg-empty { display: flex; flex-direction: column; gap: 12px; }
+.reg-stats-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.reg-stat {
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.24);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+}
+.reg-stat b { color: #ffe066; font-size: 16px; }
+.reg-notes-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.reg-note-preview { padding: 7px 12px; border-radius: 9px; border: 2px solid; font-weight: 900; font-size: 13px; }
+.reg-qr-mini {
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: rgba(34, 197, 94, 0.14);
+  border: 1px solid rgba(34, 197, 94, 0.35);
+  font-size: 12.5px;
+  color: #bbf7d0;
+}
+
+@media (max-width: 680px) {
+  .reg-cash-grid, .reg-qr-grid { grid-template-columns: 1fr; gap: 10px; }
+}
+html.compact .reg-modal { width: min(640px, 94vw); max-height: 92vh; padding: 10px 12px; border-radius: 16px; }
+html.compact .reg-title { font-size: 16px; }
+html.compact .reg-pause-badge { font-size: 10px; padding: 2px 7px; }
+html.compact .reg-cash-grid, html.compact .reg-qr-grid { grid-template-columns: 1fr 1.15fr; gap: 10px; }
+html.compact .cust-bill-badge { padding: 6px 10px; margin-bottom: 6px; }
+html.compact .cust-bill-badge b { font-size: 16px; }
+html.compact .reg-math { padding: 7px 9px; font-size: 11.5px; margin-bottom: 6px; gap: 3px; }
+html.compact .reg-math .need-change b { font-size: 16px; }
+html.compact .tray-box { padding: 7px 9px; }
+html.compact .drawer-bill { padding: 5px 3px; }
+html.compact .drawer-bill .bill-val { font-size: 12.5px; }
+html.compact .drawer-bill .bill-sub { display: none; }
+html.compact .receipt-phone { padding: 8px 10px; }
+html.compact .rp-amount { font-size: 20px; padding: 4px 0 6px; margin-bottom: 6px; }
+html.compact .rp-rows { font-size: 10.5px; gap: 4px; }
+html.compact .reg-btn { padding: 6px 10px !important; font-size: 11.5px !important; }
+html.compact .side-btn { width: 46px; height: 36px; font-size: 15px; }
+html.compact .side-btn span { font-size: 8px; }
+html.compact.walk-mode .side-dock { flex-direction: row; top: calc(40px + env(safe-area-inset-top)); }

@@ -592,6 +592,56 @@ export function createTinLabelTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+export function createQrStandTexture(): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(256, 320);
+  const rnd = mulberry32(888);
+  // Crisp white acrylic VietQR stand
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(0, 0, 256, 320);
+  ctx.fillStyle = '#1d4ed8';
+  ctx.fillRect(0, 0, 256, 54);
+  ctx.fillStyle = '#dc2626';
+  ctx.fillRect(0, 50, 256, 6);
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 24px "Be Vietnam Pro", sans-serif';
+  ctx.fillText('VIETQR', 128, 36);
+
+  // QR matrix box
+  const qx = 46;
+  const qy = 74;
+  const qs = 164;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(qx - 6, qy - 6, qs + 12, qs + 12);
+  ctx.strokeStyle = '#cbd5e1';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(qx - 6, qy - 6, qs + 12, qs + 12);
+
+  const cells = 15;
+  const cs = qs / cells;
+  ctx.fillStyle = '#0f172a';
+  for (let r = 0; r < cells; r++) {
+    for (let col = 0; col < cells; col++) {
+      const inCorner =
+        (r < 4 && col < 4) || (r < 4 && col >= cells - 4) || (r >= cells - 4 && col < 4);
+      if (inCorner || rnd() > 0.48) {
+        ctx.fillRect(qx + col * cs + 1, qy + r * cs + 1, cs - 2, cs - 2);
+      }
+    }
+  }
+  ctx.fillStyle = '#0f172a';
+  ctx.font = '800 18px "Be Vietnam Pro", sans-serif';
+  ctx.fillText('NGUYEN THI TUYEN', 128, 272);
+  ctx.fillStyle = '#15803d';
+  ctx.font = '700 15px "Be Vietnam Pro", sans-serif';
+  ctx.fillText('Quét mã chuyển khoản', 128, 298);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export function createShopSignTexture(
   title: string,
   subtitle: string,

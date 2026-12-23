@@ -8,6 +8,7 @@ import {
   createMenuBoardTexture,
   createPaperBagTexture,
   createPoleFlyersTexture,
+  createQrStandTexture,
   createSignboardTexture,
   createTinLabelTexture,
   createWoodTextures,
@@ -30,13 +31,17 @@ export interface StallEnvironment {
   fireflies: THREE.Points;
   fireflyBase: Float32Array;
   trashTarget: THREE.Mesh;
+  cashTarget: THREE.Mesh;
+  qrTarget: THREE.Mesh;
   bagStackGroup: THREE.Group;
   coinTinGroup: THREE.Group;
   coinBurstOrigin: THREE.Vector3;
   bagSpawnOrigin: THREE.Vector3;
   update(time: number, dayProgress: number, freePlay: boolean): void;
   pulseCoinTin(): void;
+  pulseQrStand(): void;
   pulseTrash(): void;
+  setDrawerOpen(open: boolean): void;
   setUpgrades(lanterns: boolean, flowers: boolean): void;
 }
 
@@ -471,7 +476,7 @@ export function buildEnvironment(scene: THREE.Scene): StallEnvironment {
   group.add(tableG);
 
   // --- Raised Topping Rack behind the grill (`z = -0.39`) ---
-  const rack = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.055, 0.34), matWoodWarm);
+  const rack = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.055, 0.34), matWoodWarm);
   rack.position.set(0, COUNTER_Y + 0.028, -0.39);
   rack.rotation.x = 0.14;
   rack.castShadow = true;
@@ -523,30 +528,95 @@ export function buildEnvironment(scene: THREE.Scene): StallEnvironment {
   }
   cart.add(bagStackGroup);
 
-  // --- Vintage Red Metal Coin Tin ("Tiền lẻ") ---
+  // --- Interactive Cash Register Drawer ("Két Thối Tiền") + Vintage Coin Tin ("Tiền Lẻ") ---
+  const cashBoxGroup = new THREE.Group();
+  cashBoxGroup.position.set(1.42, COUNTER_Y, 0.28);
+  const cashOuter = new THREE.Mesh(
+    new THREE.BoxGeometry(0.34, 0.11, 0.28),
+    new THREE.MeshStandardMaterial({ color: 0x2c343d, roughness: 0.45, metalness: 0.65 }),
+  );
+  cashOuter.position.y = 0.055;
+  cashOuter.castShadow = true;
+  cashBoxGroup.add(cashOuter);
+
+  const cashDrawer = new THREE.Group();
+  cashDrawer.position.set(0, 0.05, 0);
+  const drawerTray = new THREE.Mesh(
+    new THREE.BoxGeometry(0.30, 0.06, 0.25),
+    new THREE.MeshStandardMaterial({ color: 0x4b2f1d, roughness: 0.7 }),
+  );
+  const drawerKnob = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.018, 0.02), inoxMat);
+  drawerKnob.position.set(0, 0.0, 0.135);
+  // Colorful VND polymer note stacks visible when the drawer slides open!
+  const noteColors = [0xd97757, 0x4b9b6a, 0xc8738e, 0x3e8ed0, 0xc5a147];
+  noteColors.forEach((nc, idx) => {
+    const stack = new THREE.Mesh(
+      new THREE.BoxGeometry(0.048, 0.02, 0.14),
+      new THREE.MeshStandardMaterial({ color: nc, roughness: 0.65 }),
+    );
+    stack.position.set(-0.10 + idx * 0.05, 0.036, 0.02);
+    cashDrawer.add(stack);
+  });
+  cashDrawer.add(drawerTray, drawerKnob);
+  cashBoxGroup.add(cashDrawer);
+
+  const cashTarget = new THREE.Mesh(
+    new THREE.BoxGeometry(0.42, 0.24, 0.36),
+    new THREE.MeshBasicMaterial({ visible: false }),
+  );
+  cashTarget.position.set(0, 0.10, 0.04);
+  cashTarget.userData = { action: 'cashRegister' };
+  cashBoxGroup.add(cashTarget);
+  cart.add(cashBoxGroup);
+
   const coinTinGroup = new THREE.Group();
-  coinTinGroup.position.set(1.58, COUNTER_Y, 0.28);
+  coinTinGroup.position.set(1.74, COUNTER_Y, 0.32);
   const tinMat = new THREE.MeshStandardMaterial({
     map: createTinLabelTexture(),
     roughness: 0.36,
     metalness: 0.52,
   });
-  const tinBody = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.15, 20), tinMat);
+  const tinBody = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.10, 0.15, 20), tinMat);
   tinBody.position.y = 0.075;
   tinBody.castShadow = true;
   coinTinGroup.add(tinBody);
-  const tinRim = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.011, 8, 20), inoxMat);
+  const tinRim = new THREE.Mesh(new THREE.TorusGeometry(0.10, 0.011, 8, 20), inoxMat);
   tinRim.rotation.x = Math.PI / 2;
   tinRim.position.y = 0.15;
   coinTinGroup.add(tinRim);
   const goldMat = new THREE.MeshStandardMaterial({ color: 0xffcf40, roughness: 0.25, metalness: 0.88 });
   for (let i = 0; i < 5; i++) {
-    const c = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.008, 12), goldMat);
-    c.position.set((Math.random() - 0.5) * 0.09, 0.142 + i * 0.004, (Math.random() - 0.5) * 0.09);
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.008, 12), goldMat);
+    c.position.set((Math.random() - 0.5) * 0.08, 0.142 + i * 0.004, (Math.random() - 0.5) * 0.08);
     c.rotation.set((Math.random() - 0.5) * 0.3, 0, (Math.random() - 0.5) * 0.3);
     coinTinGroup.add(c);
   }
   cart.add(coinTinGroup);
+
+  // --- Acrylic VietQR Counter Stand ("Mã QR Chuyển Khoản") ---
+  const qrStandGroup = new THREE.Group();
+  qrStandGroup.position.set(1.12, COUNTER_Y, 0.44);
+  qrStandGroup.rotation.y = -0.24;
+  const qrBase = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.016, 0.08), inoxMat);
+  qrBase.position.y = 0.008;
+  const qrMat = new THREE.MeshStandardMaterial({
+    map: createQrStandTexture(),
+    emissive: new THREE.Color(0x22c55e),
+    emissiveIntensity: 0.08,
+    roughness: 0.35,
+  });
+  const qrCard = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.18, 0.012), qrMat);
+  qrCard.position.set(0, 0.10, 0);
+  qrCard.rotation.x = -0.18;
+  qrCard.castShadow = true;
+  const qrTarget = new THREE.Mesh(
+    new THREE.BoxGeometry(0.22, 0.24, 0.16),
+    new THREE.MeshBasicMaterial({ visible: false }),
+  );
+  qrTarget.position.y = 0.11;
+  qrTarget.userData = { action: 'cashRegister' };
+  qrStandGroup.add(qrBase, qrCard, qrTarget);
+  cart.add(qrStandGroup);
 
   // --- Starter Warm Hanging Bulbs & Upgradeable Vietnamese Lanterns ("Đèn Lồng") ---
   const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffe8a6 });
@@ -725,7 +795,10 @@ export function buildEnvironment(scene: THREE.Scene): StallEnvironment {
   const tmpH = new THREE.Color();
 
   let tinPulse = 0;
+  let qrPulse = 0;
   let trashPulse = 0;
+  let drawerTargetOpen = false;
+  let drawerSlide = 0;
 
   return {
     group,
@@ -741,15 +814,23 @@ export function buildEnvironment(scene: THREE.Scene): StallEnvironment {
     fireflies,
     fireflyBase,
     trashTarget,
+    cashTarget,
+    qrTarget,
     bagStackGroup,
     coinTinGroup,
-    coinBurstOrigin: new THREE.Vector3(1.58, COUNTER_Y + 0.22, 0.28),
+    coinBurstOrigin: new THREE.Vector3(1.52, COUNTER_Y + 0.22, 0.30),
     bagSpawnOrigin: new THREE.Vector3(1.56, COUNTER_Y + 0.14, -0.22),
     pulseCoinTin() {
       tinPulse = 1;
     },
+    pulseQrStand() {
+      qrPulse = 1;
+    },
     pulseTrash() {
       trashPulse = 1;
+    },
+    setDrawerOpen(open: boolean) {
+      drawerTargetOpen = open;
     },
     setUpgrades(lanterns: boolean, flowers: boolean) {
       upgradeLanternGroup.visible = lanterns;
@@ -811,6 +892,15 @@ export function buildEnvironment(scene: THREE.Scene): StallEnvironment {
         const s = 1 + Math.sin(tinPulse * Math.PI) * 0.18;
         coinTinGroup.scale.set(s, 1 / Math.sqrt(s), s);
       }
+      if (qrPulse > 0) {
+        qrPulse = Math.max(0, qrPulse - 0.04);
+        const s = 1 + Math.sin(qrPulse * Math.PI) * 0.14;
+        qrStandGroup.scale.setScalar(s);
+        qrMat.emissiveIntensity = 0.08 + Math.sin(qrPulse * Math.PI) * 0.7;
+      }
+      const targetSlide = drawerTargetOpen ? 0.18 : 0;
+      drawerSlide += (targetSlide - drawerSlide) * 0.18;
+      cashDrawer.position.z = drawerSlide;
       if (trashPulse > 0) {
         trashPulse = Math.max(0, trashPulse - 0.06);
         const s = 1 + Math.sin(trashPulse * Math.PI) * 0.16;

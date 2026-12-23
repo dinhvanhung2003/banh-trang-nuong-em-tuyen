@@ -28,6 +28,30 @@ export function ingredientIcon(id: IngredientId): string {
         <circle cx="20.5" cy="13.5" r="1.1" fill="#FFF1EB"/>
         <circle cx="24" cy="15" r="0.9" fill="#FFF1EB"/>
       </svg>`;
+    case 'pork':
+      return `<svg viewBox="0 0 36 36" fill="none">
+        <circle cx="12" cy="21" r="5" fill="#B55B3D" stroke="#6E2D18" stroke-width="1.8"/>
+        <circle cx="21" cy="14" r="4.8" fill="#C46B49" stroke="#6E2D18" stroke-width="1.8"/>
+        <circle cx="23" cy="24" r="5.2" fill="#9E482C" stroke="#6E2D18" stroke-width="1.8"/>
+        <circle cx="15" cy="13" r="3.6" fill="#D17B58" stroke="#6E2D18" stroke-width="1.6"/>
+        <circle cx="17" cy="23" r="2.8" fill="#E39774"/>
+      </svg>`;
+    case 'beef':
+      return `<svg viewBox="0 0 36 36" fill="none">
+        <path d="M8 23c4-5 11-9 18-11l2 4c-6 3-13 7-17 10l-3-3Z" fill="#9E251B" stroke="#59110C" stroke-width="1.8" stroke-linejoin="round"/>
+        <path d="M10 15c5-3 10-4 16-3l-1 4c-5-1-10 0-14 2l-1-3Z" fill="#B83227" stroke="#59110C" stroke-width="1.8" stroke-linejoin="round"/>
+        <path d="M14 26c4-2 9-4 14-7l2 3c-5 4-10 6-15 7l-1-3Z" fill="#8C1D16" stroke="#59110C" stroke-width="1.8" stroke-linejoin="round"/>
+        <circle cx="18" cy="16" r="1.1" fill="#FFE8A3"/>
+        <circle cx="22" cy="21" r="1.1" fill="#FFE8A3"/>
+      </svg>`;
+    case 'corn':
+      return `<svg viewBox="0 0 36 36" fill="none">
+        <ellipse cx="12" cy="22" rx="4.5" ry="3.8" transform="rotate(-18 12 22)" fill="#FFD43B" stroke="#C97A00" stroke-width="1.8"/>
+        <ellipse cx="19" cy="14" rx="4.5" ry="3.8" transform="rotate(14 19 14)" fill="#FFE066" stroke="#C97A00" stroke-width="1.8"/>
+        <ellipse cx="24" cy="23" rx="4.6" ry="3.8" transform="rotate(-8 24 23)" fill="#FCC419" stroke="#C97A00" stroke-width="1.8"/>
+        <circle cx="14" cy="15" r="3" fill="#FFD43B" stroke="#C97A00" stroke-width="1.5"/>
+        <circle cx="17.5" cy="22" r="2.2" fill="#FFF3BF"/>
+      </svg>`;
     case 'shrimp':
       return `<svg viewBox="0 0 36 36" fill="none">
         <path d="M25 11c-6-3-14 0-16 6s1 11 7 12c3 .5 6-.5 7-2.5-2.5.4-5.3-.7-6-3.2-.8-2.8.8-5.9 3.6-6.9 2.3-.8 4.4-.2 5.4-1.6 1-1.4.4-3-1-3.8Z" fill="#F2785C" stroke="#A63A26" stroke-width="2" stroke-linejoin="round"/>

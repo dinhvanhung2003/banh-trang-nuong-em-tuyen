@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import type { IngredientId } from '../types';
+import type { IngredientId, PaymentKind } from '../types';
 import { buildRealisticHuman, type HumanAgeGroup, type HumanStyle } from './human';
 
-export type CustomerState = 'walking_in' | 'waiting' | 'happy' | 'angry' | 'leaving';
+export type CustomerState = 'walking_in' | 'waiting' | 'paying' | 'happy' | 'angry' | 'leaving';
 export type CustomerVehicleType = 'none' | 'scooter' | 'bicycle';
 export type CustomerWaitAction =
   | 'idle'
@@ -26,6 +26,7 @@ export interface CustomerEntity {
   vehicleType: CustomerVehicleType;
   fromLeft: boolean;
   state: CustomerState;
+  paymentKind?: PaymentKind;
   stateTimer: number;
   reactionText: string;
   speechLine: string;
@@ -36,6 +37,8 @@ export interface CustomerEntity {
   angryLeave: boolean;
   heldBag: THREE.Group;
   bagInVehicle: THREE.Group | null;
+  heldCash: THREE.Mesh;
+  heldPhone: THREE.Group;
   group: THREE.Group;
   bodyRoot: THREE.Group;
   headGroup: THREE.Group;
@@ -395,6 +398,33 @@ export function createCustomerEntity(
   heldBag.visible = false;
   rig.elbowR.add(heldBag);
 
+  // Payment props held out in left hand during checkout ('paying' state)
+  const heldCash = new THREE.Mesh(
+    new THREE.BoxGeometry(0.14, 0.004, 0.075),
+    new THREE.MeshStandardMaterial({ color: 0x4b9b6a, roughness: 0.55 }),
+  );
+  heldCash.position.set(0, -0.24, 0.07);
+  heldCash.rotation.set(0.1, 0.25, 0);
+  heldCash.visible = false;
+  rig.elbowL.add(heldCash);
+
+  const heldPhone = new THREE.Group();
+  const phoneBody = new THREE.Mesh(
+    new THREE.BoxGeometry(0.075, 0.008, 0.135),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35 }),
+  );
+  const phoneScreen = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.064, 0.12),
+    new THREE.MeshBasicMaterial({ color: 0x86efac }),
+  );
+  phoneScreen.rotation.x = -Math.PI / 2;
+  phoneScreen.position.y = 0.005;
+  heldPhone.add(phoneBody, phoneScreen);
+  heldPhone.position.set(0, -0.24, 0.07);
+  heldPhone.rotation.x = 0.2;
+  heldPhone.visible = false;
+  rig.elbowL.add(heldPhone);
+
   let targetX = (slotIndex - 1) * 1.05;
   let targetZ = -1.68 - (slotIndex % 2) * 0.12;
   let wheelF: THREE.Object3D | null = null;
@@ -447,6 +477,8 @@ export function createCustomerEntity(
     angryLeave: false,
     heldBag,
     bagInVehicle,
+    heldCash,
+    heldPhone,
     group: rig.group,
     bodyRoot: rig.bodyRoot,
     headGroup: rig.head,

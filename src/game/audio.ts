@@ -693,6 +693,69 @@ class SoundEngine {
     osc.stop(t + 0.15);
   }
 
+  public playDrawerOpen(): void {
+    if (!this.ctx || !this.sfxGain) return;
+    const t = this.ctx.currentTime;
+    [1318.5, 1975.5].forEach((freq, i) => {
+      if (!this.ctx || !this.sfxGain) return;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      const st = t + i * 0.035;
+      osc.frequency.setValueAtTime(freq, st);
+      g.gain.setValueAtTime(0.001, st);
+      g.gain.linearRampToValueAtTime(0.11, st + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.001, st + 0.28);
+      osc.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(st);
+      osc.stop(st + 0.30);
+    });
+  }
+
+  public playCashRustle(): void {
+    if (!this.ctx || !this.sfxGain || !this.noiseBuffer) return;
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 3400;
+    bp.Q.value = 1.4;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.13, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.075);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.sfxGain);
+    src.start(t, Math.random() * 1.2);
+    src.stop(t + 0.085);
+  }
+
+  public playTingTing(): void {
+    if (!this.ctx || !this.sfxGain) return;
+    const t = this.ctx.currentTime;
+    [
+      [1046.5, 0],
+      [1318.5, 0.11],
+      [1567.98, 0.22],
+    ].forEach(([freq, off]) => {
+      if (!this.ctx || !this.sfxGain) return;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t + off);
+      g.gain.setValueAtTime(0.001, t + off);
+      g.gain.linearRampToValueAtTime(0.12, t + off + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0008, t + off + 0.36);
+      osc.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(t + off);
+      osc.stop(t + off + 0.38);
+    });
+  }
+
   public dispose(): void {
     if (this.musicTimer !== null) {
       clearInterval(this.musicTimer);
