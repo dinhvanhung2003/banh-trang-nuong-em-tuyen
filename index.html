@@ -20,10 +20,12 @@
     <div id="app">
       <canvas id="game-canvas" aria-label="Bánh Tráng Nướng Em Tuyền 3D"></canvas>
       <div id="hud-root"></div>
-      <div class="rotate-overlay" aria-hidden="true">
+      <div class="rotate-overlay">
         <div class="rotate-phone"></div>
         <div class="rotate-title">Xoay ngang điện thoại để chơi nhé!</div>
-        <div class="rotate-sub">Mẹo: tắt chế độ im lặng để nghe tiếng than xèo xèo</div>
+        <button class="btn-primary rotate-force-btn" id="btn-force-landscape">Xoay ngang giúp tôi</button>
+        <div class="rotate-sub">Bấm nút rồi cầm ngang máy (đầu máy quay sang trái).</div>
+        <div class="rotate-sub small">Hoặc tắt <b>Khoá xoay dọc</b>: vuốt từ góc trên bên phải xuống → bấm biểu tượng ổ khoá, rồi xoay máy.</div>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>

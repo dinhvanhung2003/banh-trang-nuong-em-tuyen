@@ -718,7 +718,7 @@ export class GameEngine {
     this.camera.updateProjectionMatrix();
 
     const portraitBlocked = window.matchMedia('(orientation: portrait) and (pointer: coarse) and (max-width: 600px)').matches;
-    if (portraitBlocked && this.phase === 'playing') {
+    if (portraitBlocked && this.phase === 'playing' && !document.documentElement.classList.contains('force-landscape')) {
       this.togglePause();
     }
   };
@@ -754,9 +754,20 @@ export class GameEngine {
   };
 
   private updatePointerCoords(e: PointerEvent): void {
-    const rect = this.canvas.getBoundingClientRect();
-    this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-    this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    const w = this.canvas.clientWidth || 1;
+    const h = this.canvas.clientHeight || 1;
+    let lx: number;
+    let ly: number;
+    if (document.documentElement.classList.contains('force-landscape')) {
+      lx = e.clientY;
+      ly = window.innerWidth - e.clientX;
+    } else {
+      const rect = this.canvas.getBoundingClientRect();
+      lx = e.clientX - rect.left;
+      ly = e.clientY - rect.top;
+    }
+    this.pointer.x = (lx / w) * 2 - 1;
+    this.pointer.y = -(ly / h) * 2 + 1;
     if (e.pointerType === 'mouse') {
       this.mouseParallaxX = this.pointer.x;
       this.mouseParallaxY = this.pointer.y;
@@ -1123,11 +1134,12 @@ export class GameEngine {
 
   private projectToScreen(worldPos: THREE.Vector3): { x: number; y: number; visible: boolean } {
     const v = worldPos.clone().project(this.camera);
-    const rect = this.canvas.getBoundingClientRect();
+    const w = this.canvas.clientWidth;
+    const h = this.canvas.clientHeight;
     const visible = v.z >= -1 && v.z <= 1;
     return {
-      x: (v.x * 0.5 + 0.5) * rect.width,
-      y: (-v.y * 0.5 + 0.5) * rect.height,
+      x: (v.x * 0.5 + 0.5) * w,
+      y: (-v.y * 0.5 + 0.5) * h,
       visible,
     };
   }

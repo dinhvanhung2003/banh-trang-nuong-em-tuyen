@@ -889,6 +889,29 @@ button:disabled {
   100% { transform: rotate(0deg); }
 }
 
+/* ==================== FORCE LANDSCAPE (CSS 90° rotate when iPhone Portrait Lock is on) ==================== */
+html.force-landscape #app {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: var(--app-w);
+  height: var(--app-h);
+  transform-origin: top left;
+  transform: rotate(90deg) translateY(-100%);
+}
+html.force-landscape .rotate-overlay {
+  display: none !important;
+}
+.rotate-force-btn {
+  margin-top: 4px;
+}
+.rotate-sub.small {
+  font-size: 11.5px;
+  max-width: 320px;
+  line-height: 1.45;
+  opacity: 0.85;
+}
+
 @media (orientation: portrait) and (pointer: coarse) and (max-width: 600px) {
   .rotate-overlay {
     display: flex;
@@ -903,90 +926,86 @@ button:disabled {
   .summary-grid { grid-template-columns: repeat(2, 1fr); }
 }
 
-/* Phone landscape (iPhone & Android Chrome) */
-@media (max-height: 520px) {
-  .top-bar {
-    top: calc(6px + env(safe-area-inset-top));
-    left: calc(8px + env(safe-area-inset-left));
-    right: calc(8px + env(safe-area-inset-right));
-  }
-  .stat-pill { padding: 3px 9px; font-size: 11px; gap: 5px; }
-  .stat-pill svg { width: 14px; height: 14px; }
-  .icon-btn { width: 32px; height: 32px; border-radius: 10px; }
-  .icon-btn svg { width: 16px; height: 16px; }
+/* Phone landscape (real landscape OR CSS-rotated portrait via html.compact) */
+html.compact .top-bar {
+  top: calc(6px + env(safe-area-inset-top));
+  left: calc(8px + env(safe-area-inset-left));
+  right: calc(8px + env(safe-area-inset-right));
+}
+html.compact .stat-pill { padding: 3px 9px; font-size: 11px; gap: 5px; }
+html.compact .stat-pill svg { width: 14px; height: 14px; }
+html.compact .icon-btn { width: 32px; height: 32px; border-radius: 10px; }
+html.compact .icon-btn svg { width: 16px; height: 16px; }
 
-  .bottom-dock { bottom: calc(6px + env(safe-area-inset-bottom)); }
-  .dock-row { padding: 4px 6px; gap: 3px; border-radius: 14px; }
-  .ing-btn { min-width: 40px; width: 40px; height: 40px; padding: 3px; border-radius: 10px; }
-  .ing-btn svg { width: 24px; height: 24px; }
-  .ing-btn span { display: none; }
-  .ing-btn.active { transform: translateY(-2px); }
-  .dock-divider { height: 26px; }
+html.compact .bottom-dock { bottom: calc(6px + env(safe-area-inset-bottom)); }
+html.compact .dock-row { padding: 4px 6px; gap: 3px; border-radius: 14px; }
+html.compact .ing-btn { min-width: 40px; width: 40px; height: 40px; padding: 3px; border-radius: 10px; }
+html.compact .ing-btn svg { width: 24px; height: 24px; }
+html.compact .ing-btn span { display: none; }
+html.compact .ing-btn.active { transform: translateY(-2px); }
+html.compact .dock-divider { height: 26px; }
 
-  .action-dock {
-    right: calc(8px + env(safe-area-inset-right));
-    bottom: calc(6px + env(safe-area-inset-bottom));
-    gap: 5px;
-  }
-  .action-dock .action-btn {
-    min-width: 0;
-    width: 88px;
-    height: 38px;
-    padding: 0 8px;
-    font-size: 10.5px;
-    gap: 4px;
-    border-radius: 11px;
-  }
-  .action-dock .action-btn svg { width: 15px; height: 15px; }
-  .action-dock .action-btn.serve { height: 48px; font-size: 11px; }
+html.compact .action-dock {
+  right: calc(8px + env(safe-area-inset-right));
+  bottom: calc(6px + env(safe-area-inset-bottom));
+  gap: 5px;
+}
+html.compact .action-dock .action-btn {
+  min-width: 0;
+  width: 88px;
+  height: 38px;
+  padding: 0 8px;
+  font-size: 10.5px;
+  gap: 4px;
+  border-radius: 11px;
+}
+html.compact .action-dock .action-btn svg { width: 15px; height: 15px; }
+html.compact .action-dock .action-btn.serve { height: 48px; font-size: 11px; }
 
-  .tip-toast {
-    position: fixed;
-    left: calc(8px + env(safe-area-inset-left));
-    bottom: calc(8px + env(safe-area-inset-bottom));
-    max-width: 180px;
-    white-space: normal;
-    font-size: 10.5px;
-    line-height: 1.3;
-    padding: 5px 10px;
-    border-radius: 12px;
-    text-align: left;
-  }
-
-  .order-bubble { min-width: 84px; max-width: 132px; padding: 4px 6px 4px; border-radius: 12px; border-width: 2px; }
-  .order-header { font-size: 9.5px; margin-bottom: 3px; }
-  .order-chip { width: 20px; height: 20px; border-radius: 6px; padding: 2px; }
-  .order-icons { gap: 3px; }
-  .patience-track { margin-top: 4px; height: 4px; }
-  .reaction-pill { font-size: 12px; padding: 3px 6px; }
-
-  .grill-badge { padding: 2px 7px; gap: 4px; }
-  .cook-bar-wrap { width: 52px; height: 6px; }
-  .cook-label { font-size: 9.5px; min-width: 36px; }
-
-  .title-overlay { padding: 8px 16px calc(10px + env(safe-area-inset-bottom)); }
-  .title-plaque { padding: 6px 18px 8px; margin-bottom: 8px; border-radius: 16px; }
-  .title-badge { display: none; }
-  .title-heading { font-size: 24px; }
-  .title-sub { font-size: 11px; }
-  .btn-primary, .btn-secondary { padding: 9px 20px; font-size: 15px; border-radius: 14px; }
-
-  .modal-backdrop { padding: 8px; }
-  .modal-card { padding: 12px 16px; max-height: 94vh; border-radius: 18px; }
-  .modal-title { font-size: 20px; }
-  .stars-row { margin: 4px 0 8px; }
-  .stars-row svg { width: 24px; height: 24px; }
-  .summary-grid { gap: 6px; margin-bottom: 10px; }
-  .summary-box { padding: 5px; }
-  .summary-box .val { font-size: 16px; }
-  .upgrade-item { padding: 6px 8px; }
-  .upgrade-desc { display: none; }
-  .upgrade-list { gap: 5px; margin-bottom: 10px; }
+html.compact .tip-toast {
+  position: fixed;
+  left: calc(8px + env(safe-area-inset-left));
+  bottom: calc(8px + env(safe-area-inset-bottom));
+  max-width: 180px;
+  white-space: normal;
+  font-size: 10.5px;
+  line-height: 1.3;
+  padding: 5px 10px;
+  border-radius: 12px;
+  text-align: left;
 }
 
-/* iPhone SE landscape */
-@media (max-height: 520px) and (max-width: 760px) {
-  .tip-toast { display: none; }
-  .ing-btn { width: 36px; min-width: 36px; height: 36px; }
-  .ing-btn svg { width: 22px; height: 22px; }
-}
+html.compact .order-bubble { min-width: 84px; max-width: 132px; padding: 4px 6px 4px; border-radius: 12px; border-width: 2px; }
+html.compact .order-header { font-size: 9.5px; margin-bottom: 3px; }
+html.compact .order-chip { width: 20px; height: 20px; border-radius: 6px; padding: 2px; }
+html.compact .order-icons { gap: 3px; }
+html.compact .patience-track { margin-top: 4px; height: 4px; }
+html.compact .reaction-pill { font-size: 12px; padding: 3px 6px; }
+
+html.compact .grill-badge { padding: 2px 7px; gap: 4px; }
+html.compact .cook-bar-wrap { width: 52px; height: 6px; }
+html.compact .cook-label { font-size: 9.5px; min-width: 36px; }
+
+html.compact .title-overlay { padding: 8px 16px calc(10px + env(safe-area-inset-bottom)); }
+html.compact .title-plaque { padding: 6px 18px 8px; margin-bottom: 8px; border-radius: 16px; }
+html.compact .title-badge { display: none; }
+html.compact .title-heading { font-size: 24px; }
+html.compact .title-sub { font-size: 11px; }
+html.compact .btn-primary, html.compact .btn-secondary { padding: 9px 20px; font-size: 15px; border-radius: 14px; }
+
+html.compact .modal-backdrop { padding: 8px; }
+html.compact .modal-card { padding: 12px 16px; max-height: 94vh; border-radius: 18px; }
+html.compact .modal-title { font-size: 20px; }
+html.compact .stars-row { margin: 4px 0 8px; }
+html.compact .stars-row svg { width: 24px; height: 24px; }
+html.compact .summary-grid { gap: 6px; margin-bottom: 10px; }
+html.compact .summary-box { padding: 5px; }
+html.compact .summary-box .val { font-size: 16px; }
+html.compact .upgrade-item { padding: 6px 8px; }
+html.compact .upgrade-desc { display: none; }
+html.compact .upgrade-list { gap: 5px; margin-bottom: 10px; }
+
+/* iPhone SE landscape (compact + narrow) */
+html.compact.narrow .tip-toast { display: none; }
+html.compact.narrow .ing-btn { width: 36px; min-width: 36px; height: 36px; }
+html.compact.narrow .ing-btn svg { width: 22px; height: 22px; }

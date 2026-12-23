@@ -2,6 +2,9 @@ import './styles.css';
 import { sound } from './game/audio';
 import { GameEngine } from './game/engine';
 import { HudOverlay } from './ui/hud';
+import { initOrientation, requestLandscape } from './ui/orientation';
+
+initOrientation();
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement | null;
 const hudRoot = document.getElementById('hud-root');
@@ -21,6 +24,11 @@ const engine = new GameEngine(
   },
 );
 hud = new HudOverlay(hudRoot, engine);
+
+document.getElementById('btn-force-landscape')?.addEventListener('click', () => {
+  sound.unlock();
+  void requestLandscape();
+});
 
 // Keep Web Audio unlocked across user gestures on iOS/Chrome mobile
 ['touchend', 'click', 'keydown'].forEach((evt) => {
