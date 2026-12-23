@@ -1,10 +1,12 @@
-// Procedural Web Audio API synthesizer for warm tactile cooking foley & cozy pentatonic melody
+// Procedural Web Audio API synthesizer for warm tactile cooking foley & classical piano BGM
+import { PIANO_TRACKS } from './music';
 
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private sfxGain: GainNode | null = null;
   private musicGain: GainNode | null = null;
+  private pianoBus: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
 
   private sizzleSource: AudioBufferSourceNode | null = null;
@@ -15,21 +17,10 @@ class SoundEngine {
   private muted = false;
   private musicMuted = false;
   private musicTimer: number | null = null;
-  private melodyStep = 0;
-
-  // Warm Vietnamese-feeling C major pentatonic notes
-  private readonly melody = [
-    523.25, 0, 659.25, 587.33, 523.25, 392.0, 440.0, 0,
-    523.25, 587.33, 659.25, 783.99, 659.25, 587.33, 523.25, 0,
-    440.0, 0, 523.25, 587.33, 659.25, 523.25, 392.0, 0,
-    392.0, 440.0, 523.25, 587.33, 523.25, 0, 392.0, 0,
-  ];
-  private readonly bass = [
-    261.63, 0, 0, 0, 196.0, 0, 0, 0,
-    220.0, 0, 0, 0, 196.0, 0, 0, 0,
-    174.61, 0, 0, 0, 196.0, 0, 0, 0,
-    164.81, 0, 0, 0, 196.0, 0, 0, 0,
-  ];
+  private trackIdx = 0;
+  private evIdx = 0;
+  private loopIdx = 0;
+  private loopStart = 0;
 
   public unlock(): void {
     if (!this.ctx) {
@@ -49,8 +40,18 @@ class SoundEngine {
       this.sfxGain.connect(this.masterGain);
 
       this.musicGain = this.ctx.createGain();
-      this.musicGain.gain.value = this.musicMuted ? 0 : 0.22;
+      this.musicGain.gain.value = this.musicMuted ? 0 : 0.3;
       this.musicGain.connect(this.masterGain);
+
+      const conv = this.ctx.createConvolver();
+      conv.buffer = this.makeImpulse(2.6, 2.4);
+      const wet = this.ctx.createGain();
+      wet.gain.value = 0.3;
+      this.pianoBus = this.ctx.createGain();
+      this.pianoBus.connect(this.musicGain);
+      this.pianoBus.connect(conv);
+      conv.connect(wet);
+      wet.connect(this.musicGain);
 
       // Reusable 2s white noise buffer
       const sr = this.ctx.sampleRate;
@@ -88,9 +89,22 @@ class SoundEngine {
   public toggleMusic(): boolean {
     this.musicMuted = !this.musicMuted;
     if (this.musicGain && this.ctx) {
-      this.musicGain.gain.setTargetAtTime(this.musicMuted ? 0 : 0.22, this.ctx.currentTime, 0.08);
+      this.musicGain.gain.setTargetAtTime(this.musicMuted ? 0 : 0.3, this.ctx.currentTime, 0.08);
     }
     return this.musicMuted;
+  }
+
+  public getNowPlaying(): string {
+    if (!this.ctx || this.musicMuted || this.muted) return '';
+    const t = PIANO_TRACKS[this.trackIdx];
+    return `${t.title} — ${t.composer}`;
+  }
+
+  public nextTrack(): void {
+    this.trackIdx = (this.trackIdx + 1) % PIANO_TRACKS.length;
+    this.evIdx = 0;
+    this.loopIdx = 0;
+    this.loopStart = this.ctx ? this.ctx.currentTime + 0.15 : 0;
   }
 
   private startSizzleLoop(): void {
@@ -126,46 +140,94 @@ class SoundEngine {
     this.sizzleFilter.frequency.setTargetAtTime(boosted ? 4200 : 2500 + this.sizzleLevel * 900, t, 0.18);
   }
 
+  private makeImpulse(seconds: number, decay: number): AudioBuffer {
+    const ctx = this.ctx!;
+    const len = Math.floor(ctx.sampleRate * seconds);
+    const buf = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const d = buf.getChannelData(c);
+      for (let i = 0; i < len; i++) {
+        d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
+      }
+    }
+    return buf;
+  }
+
   private startMusicLoop(): void {
     if (this.musicTimer !== null) return;
     this.musicTimer = window.setInterval(() => {
-      if (!this.ctx || !this.musicGain || this.muted || this.musicMuted || this.ctx.state !== 'running') {
+      if (!this.ctx || !this.pianoBus || this.muted || this.musicMuted || this.ctx.state !== 'running') {
         return;
       }
-      const idx = this.melodyStep % this.melody.length;
-      const note = this.melody[idx];
-      const bassNote = this.bass[idx];
-      const t = this.ctx.currentTime;
-
-      if (note > 0) {
-        this.playKalimbaNote(note, t, 0.42, 0.22);
-      }
-      if (bassNote > 0) {
-        this.playKalimbaNote(bassNote, t, 0.85, 0.18, 'sine');
-      }
-      this.melodyStep++;
-    }, 340);
+      this.scheduleMusic();
+    }, 60);
   }
 
-  private playKalimbaNote(
-    freq: number,
-    time: number,
-    dur: number,
-    vol: number,
-    type: OscillatorType = 'triangle',
-  ): void {
-    if (!this.ctx || !this.musicGain) return;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, time);
-    gain.gain.setValueAtTime(0.0001, time);
-    gain.gain.exponentialRampToValueAtTime(vol, time + 0.015);
-    gain.gain.exponentialRampToValueAtTime(0.0001, time + dur);
-    osc.connect(gain);
-    gain.connect(this.musicGain);
-    osc.start(time);
-    osc.stop(time + dur + 0.02);
+  private scheduleMusic(): void {
+    const ctx = this.ctx!;
+    const horizon = ctx.currentTime + 0.3;
+    for (let guard = 0; guard < 64; guard++) {
+      let tr = PIANO_TRACKS[this.trackIdx];
+      if (this.evIdx >= tr.events.length) {
+        const loopEnd = this.loopStart + tr.lengthSteps * tr.stepSec;
+        this.loopIdx++;
+        this.evIdx = 0;
+        if (this.loopIdx >= tr.repeats) {
+          this.trackIdx = (this.trackIdx + 1) % PIANO_TRACKS.length;
+          this.loopIdx = 0;
+          this.loopStart = loopEnd + 1.5;
+        } else {
+          this.loopStart = loopEnd;
+        }
+        tr = PIANO_TRACKS[this.trackIdx];
+      }
+      const ev = tr.events[this.evIdx];
+      let t = this.loopStart + ev.step * tr.stepSec;
+      if (t < ctx.currentTime - 0.05) {
+        this.loopStart += ctx.currentTime + 0.05 - t;
+        t = ctx.currentTime + 0.05;
+      }
+      if (t > horizon) break;
+      for (const f of ev.freqs) {
+        this.playPianoNote(f, t, ev.dur * tr.stepSec, ev.vel);
+      }
+      this.evIdx++;
+    }
+  }
+
+  private playPianoNote(freq: number, time: number, dur: number, vel: number): void {
+    const ctx = this.ctx!;
+    const decay = Math.min(4.5, Math.max(0.9, dur * 1.4 + 0.7)) * (freq > 1000 ? 0.6 : 1);
+    const peak = 0.16 * vel * (freq < 200 ? 1.15 : 1);
+    const out = ctx.createGain();
+    out.gain.setValueAtTime(0.0001, time);
+    out.gain.exponentialRampToValueAtTime(peak, time + 0.006);
+    out.gain.exponentialRampToValueAtTime(peak * 0.45, time + 0.18);
+    out.gain.exponentialRampToValueAtTime(0.0001, time + decay);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(Math.min(9000, freq * 7), time);
+    lp.frequency.exponentialRampToValueAtTime(Math.max(400, freq * 2), time + decay * 0.7);
+    lp.connect(out);
+    out.connect(this.pianoBus!);
+    const partials: [number, number, OscillatorType][] = [
+      [1, 1, 'triangle'],
+      [2, 0.35, 'sine'],
+      [3, 0.12, 'sine'],
+      [4.01, 0.05, 'sine'],
+    ];
+    for (const [mul, g, type] of partials) {
+      const o = ctx.createOscillator();
+      o.type = type;
+      o.frequency.setValueAtTime(freq * mul, time);
+      o.detune.setValueAtTime((Math.random() - 0.5) * 4, time);
+      const og = ctx.createGain();
+      og.gain.value = g;
+      o.connect(og);
+      og.connect(lp);
+      o.start(time);
+      o.stop(time + decay + 0.05);
+    }
   }
 
   public playPaperPlace(): void {

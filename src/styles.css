@@ -926,6 +926,32 @@ html.force-landscape .rotate-overlay {
   .summary-grid { grid-template-columns: repeat(2, 1fr); }
 }
 
+.now-playing {
+  max-width: 230px;
+  padding: 6px 12px;
+  border-radius: 99px;
+  background: var(--glass);
+  border: 1.5px solid var(--glass-border);
+  backdrop-filter: blur(10px);
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffe8a3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 860px) {
+  .now-playing { max-width: 140px; }
+}
+html.compact .now-playing {
+  max-width: 150px;
+  padding: 3px 9px;
+  font-size: 10.5px;
+}
+html.compact.narrow .now-playing {
+  display: none;
+}
+
 /* Phone landscape (real landscape OR CSS-rotated portrait via html.compact) */
 html.compact .top-bar {
   top: calc(6px + env(safe-area-inset-top));

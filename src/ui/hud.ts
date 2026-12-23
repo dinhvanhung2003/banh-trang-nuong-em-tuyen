@@ -97,7 +97,7 @@ export class HudOverlay {
     this.lastPhase = snap.phase;
 
     // 2. Top Status Bar (only rebuild when values actually change so clicks are never dropped)
-    const topKey = `${snap.mode}|${snap.day}|${snap.timeLabel}|${snap.coins}|${snap.rating.toFixed(1)}|${snap.combo}|${snap.muted}|${snap.musicMuted}`;
+    const topKey = `${snap.mode}|${snap.day}|${snap.timeLabel}|${snap.coins}|${snap.rating.toFixed(1)}|${snap.combo}|${snap.muted}|${snap.musicMuted}|${snap.nowPlaying}`;
     if (topKey !== this.lastTopKey) {
       this.lastTopKey = topKey;
       this.topLayer.innerHTML = `
@@ -123,8 +123,12 @@ export class HudOverlay {
             }
           </div>
           <div class="hud-group">
+            ${snap.nowPlaying ? `<div class="now-playing" title="Đang phát">♪ ${snap.nowPlaying}</div>` : ''}
             <button class="icon-btn ${snap.musicMuted ? 'off' : ''}" id="btn-music" title="Nhạc nền">
               ${UI_ICONS.music}
+            </button>
+            <button class="icon-btn" id="btn-next-track" title="Bài tiếp theo">
+              ${UI_ICONS.next}
             </button>
             <button class="icon-btn ${snap.muted ? 'off' : ''}" id="btn-mute" title="Âm thanh">
               ${snap.muted ? UI_ICONS.soundOff : UI_ICONS.soundOn}
@@ -136,6 +140,7 @@ export class HudOverlay {
         </div>
       `;
       this.topLayer.querySelector('#btn-music')?.addEventListener('click', () => this.engine.toggleMusic());
+      this.topLayer.querySelector('#btn-next-track')?.addEventListener('click', () => this.engine.nextMusicTrack());
       this.topLayer.querySelector('#btn-mute')?.addEventListener('click', () => this.engine.toggleMute());
       this.topLayer.querySelector('#btn-pause')?.addEventListener('click', () => this.engine.togglePause());
     }
