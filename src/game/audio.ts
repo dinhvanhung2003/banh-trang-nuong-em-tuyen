@@ -564,6 +564,95 @@ class SoundEngine {
     osc.stop(t + 0.06);
   }
 
+  public playBark(): void {
+    if (!this.ctx || !this.sfxGain || !this.noiseBuffer) return;
+    const ctx = this.ctx;
+    const t0 = ctx.currentTime;
+    [0, 0.2].forEach((off, i) => {
+      const t = t0 + off;
+      const f0 = i === 0 ? 620 : 560;
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(f0 * 0.7, t);
+      osc.frequency.linearRampToValueAtTime(f0, t + 0.025);
+      osc.frequency.exponentialRampToValueAtTime(f0 * 0.38, t + 0.16);
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1100, t);
+      bp.Q.value = 1.4;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.5, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+      osc.connect(bp);
+      bp.connect(g);
+      g.connect(this.sfxGain!);
+      osc.start(t);
+      osc.stop(t + 0.2);
+
+      const n = ctx.createBufferSource();
+      n.buffer = this.noiseBuffer;
+      const nf = ctx.createBiquadFilter();
+      nf.type = 'bandpass';
+      nf.frequency.value = 1800;
+      nf.Q.value = 0.9;
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.0001, t);
+      ng.gain.exponentialRampToValueAtTime(0.18, t + 0.01);
+      ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+      n.connect(nf);
+      nf.connect(ng);
+      ng.connect(this.sfxGain!);
+      n.start(t, Math.random() * 1.5);
+      n.stop(t + 0.14);
+    });
+  }
+
+  public playDogHappy(): void {
+    if (!this.ctx || !this.sfxGain) return;
+    const ctx = this.ctx;
+    const t0 = ctx.currentTime;
+    [0, 0.12, 0.24].forEach((off, i) => {
+      const t = t0 + off;
+      const o = ctx.createOscillator();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(820 + i * 120, t);
+      o.frequency.exponentialRampToValueAtTime(1350 + i * 150, t + 0.07);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.16, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
+      o.connect(g);
+      g.connect(this.sfxGain!);
+      o.start(t);
+      o.stop(t + 0.12);
+    });
+  }
+
+  public playDogEat(): void {
+    if (!this.ctx || !this.sfxGain || !this.noiseBuffer) return;
+    const ctx = this.ctx;
+    const t0 = ctx.currentTime;
+    for (let k = 0; k < 12; k++) {
+      const t = t0 + 0.05 + k * 0.24 + Math.random() * 0.05;
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 2200 + Math.random() * 900;
+      bp.Q.value = 1.6;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.14, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(this.sfxGain);
+      src.start(t, Math.random() * 1.5);
+      src.stop(t + 0.09);
+    }
+  }
+
   public dispose(): void {
     if (this.musicTimer !== null) {
       clearInterval(this.musicTimer);

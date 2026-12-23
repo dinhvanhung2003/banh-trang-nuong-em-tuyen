@@ -121,15 +121,15 @@ export const UPGRADES: UpgradeDef[] = [
   },
   {
     id: 'lanterns',
-    name: 'Đèn lồng Hội An',
-    desc: 'Treo thêm dãy đèn lồng lụa nhiều màu lung linh quanh mái bạt, khách thích chụp ảnh check-in!',
+    name: 'Đèn vàng & Bóng tuýp',
+    desc: 'Thắp thêm dây đèn vàng ấm trước mái tôn quán, khách ngồi vỉa hè check-in tới bến!',
     cost: 80000,
     benefitTag: '+25% Tiền boa',
   },
   {
     id: 'flowers',
-    name: 'Cẩm tú cầu Đà Lạt',
-    desc: 'Đặt thêm chậu cẩm tú cầu xanh tím & dương xỉ tươi mát giúp khách chờ vui vẻ hơn.',
+    name: 'Cúc vạn thọ đầu hẻm',
+    desc: 'Đặt mấy chậu cúc vạn thọ & cây xanh bên hiên cho mát mắt, khách chờ không hề quạu.',
     cost: 65000,
     benefitTag: '+25% Kiên nhẫn',
   },
@@ -168,26 +168,26 @@ export const CUSTOMER_NAMES = [
 ];
 
 export const HAPPY_PHRASES = [
-  'Ngon xuất sắc!',
-  'Giòn rụm luôn!',
-  'Thơm lừng à!',
-  'Đỉnh quá cô ơi!',
-  'Chuẩn vị Đà Lạt!',
-  'Ăn dính quá!',
-  'Cho 10 điểm!',
+  'Ngon bá cháy!',
+  'Giòn rụm luôn á!',
+  'Hết nước chấm!',
+  'Đỉnh quá em Tuyền ơi!',
+  'Chuẩn vị quán hẻm!',
+  'Cậu Vàng dễ thương xỉu!',
+  'Cho 10 điểm không nói nhiều!',
 ];
 
 export const OK_PHRASES = [
   'Cũng ngon nha!',
-  'Cảm ơn nha!',
-  'Tạm ổn rồi!',
-  'Chúc đắt khách!',
+  'Ăn tạm ổn áp rồi!',
+  'Cảm ơn quán nhé!',
+  'Chúc buôn may bán đắt!',
 ];
 
 export const WRONG_PHRASES = [
-  'Ơ thiếu topping rồi...',
-  'Hơi khét chút xíu!',
-  'Chưa đúng ý lắm...',
+  'Ủa thiếu topping rồi...',
+  'Hơi khét nhẹ nha bạn!',
+  'Khoan... không giống order lắm!',
 ];
 
 export const ANGRY_PHRASES = [

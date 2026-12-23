@@ -12,6 +12,8 @@ export class HudOverlay {
   private readonly topLayer: HTMLDivElement;
   private readonly dockLayer: HTMLDivElement;
   private readonly actionLayer: HTMLDivElement;
+  private readonly sideLayer: HTMLDivElement;
+  private readonly joyLayer: HTMLDivElement;
   private readonly overlayLayer: HTMLDivElement;
   private readonly musicLayer: HTMLDivElement;
   private readonly tipEl: HTMLDivElement;
@@ -19,11 +21,13 @@ export class HudOverlay {
   private lastPhase = '';
   private lastTopKey = '';
   private lastDockKey = '';
+  private lastSideKey = '';
   private lastOverlayKey = '';
   private lastBubblesSig = '';
   private musicPanelOpen = false;
   private lastMusicKey = '';
   private lastSnap: HudSnapshot | null = null;
+  private readonly isTouch = window.matchMedia('(pointer: coarse)').matches;
 
   constructor(root: HTMLElement, engine: GameEngine) {
     this.root = root;
@@ -35,6 +39,8 @@ export class HudOverlay {
     this.tipEl = el('div', 'tip-toast');
     this.dockLayer = el('div', 'bottom-dock');
     this.actionLayer = el('div', 'action-dock');
+    this.sideLayer = el('div');
+    this.joyLayer = el('div', 'joystick-layer');
     this.overlayLayer = el('div');
     this.musicLayer = el('div', 'music-panel-layer');
 
@@ -45,9 +51,50 @@ export class HudOverlay {
       this.topLayer,
       this.dockLayer,
       this.actionLayer,
+      this.sideLayer,
+      this.joyLayer,
       this.overlayLayer,
       this.musicLayer,
     );
+
+    this.joyLayer.innerHTML = '<div class="joystick"><div class="joy-knob"></div></div>';
+    this.joyLayer.style.display = 'none';
+    const joy = this.joyLayer.querySelector<HTMLDivElement>('.joystick')!;
+    const knob = this.joyLayer.querySelector<HTMLDivElement>('.joy-knob')!;
+    let joyId: number | null = null;
+    const R = 40;
+    const updateJoy = (e: PointerEvent): void => {
+      const rect = joy.getBoundingClientRect();
+      const sx = e.clientX - (rect.left + rect.width / 2);
+      const sy = e.clientY - (rect.top + rect.height / 2);
+      const forced = document.documentElement.classList.contains('force-landscape');
+      let lx = forced ? sy : sx;
+      let ly = forced ? -sx : sy;
+      const len = Math.hypot(lx, ly);
+      if (len > R) {
+        lx = (lx / len) * R;
+        ly = (ly / len) * R;
+      }
+      knob.style.transform = `translate(${lx}px, ${ly}px)`;
+      this.engine.setMoveInput(lx / R, -ly / R);
+    };
+    const endJoy = (e: PointerEvent): void => {
+      if (joyId !== e.pointerId) return;
+      joyId = null;
+      knob.style.transform = 'translate(0px, 0px)';
+      this.engine.setMoveInput(0, 0);
+    };
+    joy.addEventListener('pointerdown', (e) => {
+      joyId = e.pointerId;
+      joy.setPointerCapture(e.pointerId);
+      updateJoy(e);
+      e.preventDefault();
+    });
+    joy.addEventListener('pointermove', (e) => {
+      if (joyId === e.pointerId) updateJoy(e);
+    });
+    joy.addEventListener('pointerup', endJoy);
+    joy.addEventListener('pointercancel', endJoy);
   }
 
   public addFloatingText(evt: FloatingTextEvent): void {
@@ -118,9 +165,13 @@ export class HudOverlay {
       this.tipEl.style.display = 'none';
       this.dockLayer.innerHTML = '';
       this.actionLayer.innerHTML = '';
+      this.sideLayer.innerHTML = '';
       this.bubblesLayer.innerHTML = '';
+      this.joyLayer.style.display = 'none';
+      document.documentElement.classList.remove('walk-mode');
       this.lastTopKey = '';
       this.lastDockKey = '';
+      this.lastSideKey = '';
       this.lastOverlayKey = '';
       this.lastBubblesSig = '';
 
@@ -129,9 +180,9 @@ export class HudOverlay {
         this.overlayLayer.innerHTML = `
           <div class="title-overlay">
             <div class="title-plaque">
-              <div class="title-badge">Phố Đêm Đà Lạt • 3D</div>
+              <div class="title-badge">Quán Hẻm Xưa • 3D</div>
               <h1 class="title-heading">Bánh Tráng Nướng Em Tuyền</h1>
-              <p class="title-sub">Nướng than hồng, tráng trứng, rắc topping & đón khách vui vẻ!</p>
+              <p class="title-sub">Nướng than hồng, tráng trứng, nựng Cậu Vàng & đón khách vui vẻ!</p>
             </div>
             <div class="title-actions">
               <button class="btn-primary" id="btn-start-shift">Mở Hàng Ngay</button>
@@ -154,6 +205,34 @@ export class HudOverlay {
     }
 
     this.lastPhase = snap.phase;
+
+    const walk = snap.phase === 'playing' && snap.viewMode !== 'counter';
+    document.documentElement.classList.toggle('walk-mode', walk);
+    const showJoy = walk && this.isTouch;
+    if ((this.joyLayer.style.display !== 'none') !== showJoy) {
+      this.joyLayer.style.display = showJoy ? '' : 'none';
+      if (!showJoy) this.engine.setMoveInput(0, 0);
+    }
+    const sideKey = `${snap.phase}|${snap.viewMode}|${snap.dogHungry}`;
+    if (sideKey !== this.lastSideKey) {
+      this.lastSideKey = sideKey;
+      if (snap.phase !== 'playing') {
+        this.sideLayer.innerHTML = '';
+      } else {
+        const viewLabel = snap.viewMode === 'counter' ? 'Quầy' : snap.viewMode === 'first' ? 'Thứ 1' : 'Thứ 3';
+        this.sideLayer.innerHTML = `
+          <div class="side-dock">
+            <button class="side-btn" id="btn-view" title="Đổi góc nhìn (V)">🎥<span>${viewLabel}</span></button>
+            <button class="side-btn" id="btn-pet" title="Nựng Cậu Vàng (G)">🐾<span>Nựng</span></button>
+            <button class="side-btn ${snap.dogHungry ? 'alert' : ''}" id="btn-feed" title="Cho Cậu Vàng ăn (H)">🦴<span>Cho ăn</span></button>
+            <button class="side-btn" id="btn-bark" title="Bảo Cậu Vàng sủa (B)">🐶<span>Sủa</span></button>
+          </div>`;
+        this.sideLayer.querySelector('#btn-view')?.addEventListener('click', () => this.engine.cycleViewMode());
+        this.sideLayer.querySelector('#btn-pet')?.addEventListener('click', () => this.engine.petDog());
+        this.sideLayer.querySelector('#btn-feed')?.addEventListener('click', () => this.engine.feedDog());
+        this.sideLayer.querySelector('#btn-bark')?.addEventListener('click', () => this.engine.dogBark());
+      }
+    }
 
     // 2. Top Status Bar (only rebuild when values actually change so clicks are never dropped)
     const topKey = `${snap.mode}|${snap.day}|${snap.timeLabel}|${snap.coins}|${snap.rating.toFixed(1)}|${snap.combo}|${snap.muted}|${snap.musicMuted}|${snap.nowPlaying}`;
@@ -397,7 +476,7 @@ export class HudOverlay {
           <div class="modal-card" style="max-width:420px;text-align:center">
             <h2 class="modal-title">Tạm Dừng</h2>
             <p style="margin:10px 0 20px;color:rgba(255,238,204,0.85);font-size:14px;line-height:1.5">
-              Phím tắt nhanh: <b>0</b> đặt bánh • <b>1–8</b> chọn nhân & sốt • <b>F</b> quạt than • <b>R</b> xoay bánh • <b>Space</b> gấp & giao!
+              Phím tắt: <b>0</b> đặt bánh • <b>1–8</b> nhân & sốt • <b>F</b> quạt • <b>R</b> xoay • <b>Space</b> gấp & giao • <b>V</b> đổi góc nhìn • <b>WASD</b> đi lại • <b>Q/E</b> xoay người • <b>G</b> nựng • <b>H</b> cho ăn • <b>B</b> sủa
             </p>
             <div class="modal-actions">
               <button class="btn-primary" id="btn-resume">Tiếp Tục Bán</button>

@@ -17,10 +17,12 @@ import {
   UPGRADES,
   WRONG_PHRASES,
 } from './constants';
+import { Corgi, insideCart } from './scene/corgi';
 import { createCustomerEntity, type CustomerEntity } from './scene/customers';
 import { buildEnvironment, COUNTER_Y, type StallEnvironment } from './scene/environment';
 import { GrillStation } from './scene/grill';
 import { buildCounterProps, type CounterProps } from './scene/ingredients';
+import { createFirstPersonHands, createVendor, type FpHands, type VendorRig } from './scene/vendor';
 import { createGlowSprite } from './textures';
 import type {
   ActiveTool,
@@ -32,7 +34,15 @@ import type {
   IngredientId,
   UpgradeId,
   UpgradeState,
+  ViewMode,
 } from './types';
+
+const VENDOR_HOME = new THREE.Vector3(0, 0, 1.15);
+const MOVE_KEYS = new Set(['w', 'a', 's', 'd', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']);
+const PROP_COLLIDERS: [number, number, number][] = [
+  [-2.68, 0.05, 0.4],
+  [2.72, -1.85, 0.4],
+];
 
 interface FlyingBag {
   mesh: THREE.Group;
@@ -100,6 +110,26 @@ export class GameEngine {
   private cameraShake = 0;
   private compactView = false;
   private readonly isTouch = window.matchMedia('(pointer: coarse)').matches;
+  private viewMode: ViewMode = 'counter';
+  private readonly vendor: VendorRig;
+  private readonly fpHands: FpHands;
+  private readonly corgi: Corgi;
+  private readonly vendorPos = VENDOR_HOME.clone();
+  private vendorYaw = 0;
+  private fpPitch = -0.22;
+  private tpPitch = 0;
+  private vendorWalkPhase = 0;
+  private vendorPatTimer = 0;
+  private readonly keys = new Set<string>();
+  private moveInputX = 0;
+  private moveInputY = 0;
+  private lookDragging = false;
+  private lookLastX = 0;
+  private lookLastY = 0;
+  private lastLocalX = 0;
+  private lastLocalY = 0;
+  private canvasPointerId: number | null = null;
+  private counterFov = 46;
 
   private upgrades: UpgradeState = {
     doubleGrill: false,
@@ -136,7 +166,7 @@ export class GameEngine {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(48, 1, 0.1, 100);
+    this.camera = new THREE.PerspectiveCamera(48, 1, 0.1, 180);
     this.camera.position.set(0, 2.02, 4.35);
     this.camera.lookAt(0, 1.38, -0.35);
 
@@ -172,15 +202,57 @@ export class GameEngine {
     this.selectRing.position.set(0, COUNTER_Y + 0.008, 0.2);
     this.scene.add(this.selectRing);
 
+    this.vendor = createVendor();
+    this.vendor.group.visible = false;
+    this.scene.add(this.vendor.group);
+    this.fpHands = createFirstPersonHands();
+    this.fpHands.group.visible = false;
+    this.camera.add(this.fpHands.group);
+    this.scene.add(this.camera);
+    this.corgi = new Corgi({
+      onBark: (hungry) => {
+        sound.playBark();
+        const p = this.corgi.headWorldPos(new THREE.Vector3());
+        p.y += 0.35;
+        this.spawnFloatingAtWorld(
+          p,
+          hungry ? 'Gâu! Cậu Vàng đói rồi...' : 'Gâu gâu!',
+          hungry ? 'Bấm 🦴 Cho ăn' : undefined,
+          '#ffe8a3',
+        );
+      },
+      onPetted: () => {
+        sound.playDogHappy();
+        if (this.viewMode === 'first') this.fpHands.pat();
+        this.vendorPatTimer = 1.6;
+        const p = this.corgi.headWorldPos(new THREE.Vector3());
+        p.y += 0.35;
+        this.spawnFloatingAtWorld(p, '❤️ ❤️', 'Cậu Vàng thích lắm!', '#ff8fab');
+        if (Math.random() < 0.5) window.setTimeout(() => this.corgi.bark(), 500);
+      },
+      onEatStart: () => sound.playDogEat(),
+      onAte: () => {
+        const p = this.corgi.headWorldPos(new THREE.Vector3());
+        p.y += 0.35;
+        this.spawnFloatingAtWorld(p, '❤️ No rồi!', undefined, '#ff8fab');
+        window.setTimeout(() => this.corgi.bark(), 300);
+      },
+    });
+    this.scene.add(this.corgi.group);
+    this.scene.add(this.corgi.bowl);
+
     this.handleResize();
     window.addEventListener('resize', this.handleResize);
     window.visualViewport?.addEventListener('resize', this.handleResize);
     window.addEventListener('orientationchange', this.handleOrientation);
     document.addEventListener('visibilitychange', this.handleVisibility);
     window.addEventListener('keydown', this.handleKeyDown);
+    window.addEventListener('keyup', this.handleKeyUp);
+    window.addEventListener('blur', this.handleBlur);
     canvas.addEventListener('pointerdown', this.handlePointerDown);
     window.addEventListener('pointermove', this.handlePointerMove);
     window.addEventListener('pointerup', this.handlePointerUp);
+    window.addEventListener('pointercancel', this.handlePointerUp);
 
     // Spawn 1 friendly showcase customer on the title screen so the diorama feels alive!
     const showcase = createCustomerEntity(99, 1, 'Bạn Linh', ['egg', 'scallion', 'chili'], 25000, 999, false);
@@ -407,6 +479,64 @@ export class GameEngine {
     this.emitHud();
   }
 
+  public cycleViewMode(): void {
+    if (this.phase === 'title') return;
+    sound.unlock();
+    sound.playClick();
+    this.viewMode = this.viewMode === 'counter' ? 'first' : this.viewMode === 'first' ? 'third' : 'counter';
+    if (this.viewMode === 'counter') {
+      this.vendorPos.copy(VENDOR_HOME);
+      this.vendorYaw = 0;
+    }
+    if (this.viewMode === 'first') this.fpPitch = -0.22;
+    this.keys.clear();
+    this.moveInputX = 0;
+    this.moveInputY = 0;
+    const walkHint = this.isTouch
+      ? 'cần điều khiển để đi, kéo màn hình để nhìn'
+      : 'WASD để đi, Q/E hoặc kéo chuột để xoay';
+    this.statusTip =
+      this.viewMode === 'counter'
+        ? 'Góc quầy: tập trung nướng bánh!'
+        : this.viewMode === 'first'
+          ? `Góc thứ nhất: ${walkHint}`
+          : `Góc thứ ba: ${walkHint}`;
+    this.emitHud();
+  }
+
+  public setMoveInput(x: number, y: number): void {
+    this.moveInputX = THREE.MathUtils.clamp(x, -1, 1);
+    this.moveInputY = THREE.MathUtils.clamp(y, -1, 1);
+  }
+
+  public petDog(): void {
+    if (this.phase !== 'playing') return;
+    sound.unlock();
+    if (this.viewMode === 'counter') {
+      this.corgi.comeToPet(new THREE.Vector3(-2.35, 0, -1.25), new THREE.Vector3(-2.0, 0, 3.0));
+    } else {
+      this.corgi.comeToPet(this.findSpotNearVendor(), this.vendorPos.clone());
+    }
+    this.statusTip = 'Cậu Vàng đang chạy lại cho bạn nựng!';
+    this.emitHud();
+  }
+
+  public feedDog(): void {
+    if (this.phase !== 'playing') return;
+    sound.unlock();
+    sound.playPaperPlace();
+    this.corgi.feed();
+    if (this.viewMode === 'first') this.fpHands.reach();
+    this.statusTip = 'Đã đổ hạt vào bát — Cậu Vàng chạy tới ăn ngon lành!';
+    this.emitHud();
+  }
+
+  public dogBark(): void {
+    if (this.phase !== 'playing') return;
+    sound.unlock();
+    this.corgi.bark();
+  }
+
   public dispose(): void {
     cancelAnimationFrame(this.rafId);
     window.removeEventListener('resize', this.handleResize);
@@ -414,9 +544,12 @@ export class GameEngine {
     window.removeEventListener('orientationchange', this.handleOrientation);
     document.removeEventListener('visibilitychange', this.handleVisibility);
     window.removeEventListener('keydown', this.handleKeyDown);
+    window.removeEventListener('keyup', this.handleKeyUp);
+    window.removeEventListener('blur', this.handleBlur);
     this.canvas.removeEventListener('pointerdown', this.handlePointerDown);
     window.removeEventListener('pointermove', this.handlePointerMove);
     window.removeEventListener('pointerup', this.handlePointerUp);
+    window.removeEventListener('pointercancel', this.handlePointerUp);
     this.renderer.dispose();
   }
 
@@ -443,6 +576,8 @@ export class GameEngine {
       g.clearPaper();
       g.fanBoost = 0;
     });
+    this.vendorPos.copy(VENDOR_HOME);
+    this.vendorYaw = 0;
     this.phase = 'playing';
     this.dayTimer = 0;
     this.dayRevenue = 0;
@@ -707,6 +842,7 @@ export class GameEngine {
     this.customers.push(entity);
     this.scene.add(entity.group);
     sound.playCustomerBell();
+    if (Math.random() < 0.25) this.corgi.bark();
   }
 
   private tryLandscapeFullscreen(): void {
@@ -723,6 +859,7 @@ export class GameEngine {
   };
 
   private handleVisibility = (): void => {
+    this.keys.clear();
     if (document.hidden && this.phase === 'playing') {
       this.togglePause();
     }
@@ -736,7 +873,7 @@ export class GameEngine {
     this.compactView = h < 520;
     this.camera.aspect = aspect;
     // Automatically widen vertical FOV on narrower or short phone landscape windows!
-    this.camera.fov = aspect < 1.35 ? 58 : aspect < 1.55 ? 52 : this.compactView ? 50 : 46;
+    this.counterFov = aspect < 1.35 ? 58 : aspect < 1.55 ? 52 : this.compactView ? 50 : 46;
     this.camera.updateProjectionMatrix();
 
     const portraitBlocked = window.matchMedia('(orientation: portrait) and (pointer: coarse) and (max-width: 600px)').matches;
@@ -745,8 +882,38 @@ export class GameEngine {
     }
   };
 
+  private handleKeyUp = (e: KeyboardEvent): void => {
+    this.keys.delete(e.key.toLowerCase());
+  };
+
+  private handleBlur = (): void => {
+    this.keys.clear();
+  };
+
   private handleKeyDown = (e: KeyboardEvent): void => {
+    const k = e.key.toLowerCase();
+    if (MOVE_KEYS.has(k)) {
+      this.keys.add(k);
+      if (this.viewMode !== 'counter' && this.phase === 'playing') e.preventDefault();
+      return;
+    }
+    if (k === 'v') {
+      this.cycleViewMode();
+      return;
+    }
     if (this.phase !== 'playing') return;
+    if (k === 'g') {
+      this.petDog();
+      return;
+    }
+    if (k === 'h') {
+      this.feedDog();
+      return;
+    }
+    if (k === 'b') {
+      this.dogBark();
+      return;
+    }
     if (e.key === ' ') {
       e.preventDefault();
       this.serveSelectedGrill();
@@ -790,6 +957,8 @@ export class GameEngine {
     }
     this.pointer.x = (lx / w) * 2 - 1;
     this.pointer.y = -(ly / h) * 2 + 1;
+    this.lastLocalX = lx;
+    this.lastLocalY = ly;
     if (e.pointerType === 'mouse') {
       this.mouseParallaxX = this.pointer.x;
       this.mouseParallaxY = this.pointer.y;
@@ -805,6 +974,7 @@ export class GameEngine {
         if (g.hasPaper) list.push(g.paper.hitMesh);
       }
     });
+    list.push(this.corgi.hitbox, this.corgi.bowlHitbox);
     return list;
   }
 
@@ -813,13 +983,30 @@ export class GameEngine {
     this.updatePointerCoords(e);
     if (this.phase !== 'playing') return;
     this.pointerDown = true;
+    this.canvasPointerId = e.pointerId;
 
     this.raycaster.setFromCamera(this.pointer, this.camera);
     const hits = this.raycaster.intersectObjects(this.getInteractiveObjects(), true);
-    if (hits.length === 0) return;
+    if (hits.length === 0) {
+      if (this.viewMode !== 'counter') {
+        this.lookDragging = true;
+        this.lookLastX = this.lastLocalX;
+        this.lookLastY = this.lastLocalY;
+      }
+      return;
+    }
 
     const hit = hits[0];
     const data = hit.object.userData;
+    if (this.viewMode === 'first') this.fpHands.reach();
+    if (data.action === 'dog') {
+      this.petDog();
+      return;
+    }
+    if (data.action === 'dogBowl') {
+      this.feedDog();
+      return;
+    }
 
     if (data.action === 'paperStack') {
       this.tryPlacePaperOnEmptyGrill();
@@ -856,7 +1043,16 @@ export class GameEngine {
   };
 
   private handlePointerMove = (e: PointerEvent): void => {
+    if (this.canvasPointerId !== null && e.pointerId !== this.canvasPointerId) return;
     this.updatePointerCoords(e);
+    if (this.lookDragging) {
+      const dx = this.lastLocalX - this.lookLastX;
+      const dy = this.lastLocalY - this.lookLastY;
+      this.lookLastX = this.lastLocalX;
+      this.lookLastY = this.lastLocalY;
+      this.applyLookDelta(dx, dy);
+      return;
+    }
     if (!this.pointerDown || this.phase !== 'playing') return;
     if (
       this.activeTool === 'none' ||
@@ -884,9 +1080,141 @@ export class GameEngine {
     }
   };
 
-  private handlePointerUp = (): void => {
+  private handlePointerUp = (e: PointerEvent): void => {
+    if (this.canvasPointerId !== null && e.pointerId !== this.canvasPointerId) return;
     this.pointerDown = false;
+    this.lookDragging = false;
+    this.canvasPointerId = null;
   };
+
+  private resolveAabb(p: THREE.Vector3, minX: number, maxX: number, minZ: number, maxZ: number, rad: number): void {
+    const x0 = minX - rad;
+    const x1 = maxX + rad;
+    const z0 = minZ - rad;
+    const z1 = maxZ + rad;
+    if (p.x > x0 && p.x < x1 && p.z > z0 && p.z < z1) {
+      const pushes = [p.x - x0, x1 - p.x, p.z - z0, z1 - p.z];
+      const m = Math.min(...pushes);
+      if (m === pushes[0]) p.x = x0;
+      else if (m === pushes[1]) p.x = x1;
+      else if (m === pushes[2]) p.z = z0;
+      else p.z = z1;
+    }
+  }
+
+  private isBlocked(x: number, z: number, rad = 0.2): boolean {
+    if (insideCart(x, z, rad)) return true;
+    for (const c of this.env.colliders) {
+      if (x > c.minX - rad && x < c.maxX + rad && z > c.minZ - rad && z < c.maxZ + rad) return true;
+    }
+    return false;
+  }
+
+  private findSpotNearVendor(): THREE.Vector3 {
+    const f = new THREE.Vector3(-Math.sin(this.vendorYaw), 0, -Math.cos(this.vendorYaw));
+    const r = new THREE.Vector3(Math.cos(this.vendorYaw), 0, -Math.sin(this.vendorYaw));
+    const cands = [
+      f.clone().multiplyScalar(0.65),
+      r.clone().multiplyScalar(0.65),
+      r.clone().multiplyScalar(-0.65),
+      f.clone().multiplyScalar(-0.65),
+    ];
+    for (const c of cands) {
+      const p = this.vendorPos.clone().add(c);
+      if (!this.isBlocked(p.x, p.z, 0.22) && Math.abs(p.x) < 27 && p.z > -6.1 && p.z < 5.0) return p;
+    }
+    return this.vendorPos.clone().add(new THREE.Vector3(0, 0, 0.6));
+  }
+
+  private moveVendor(dx: number, dz: number): void {
+    const p = this.vendorPos;
+    p.x = THREE.MathUtils.clamp(p.x + dx, -28.5, 28.5);
+    p.z = THREE.MathUtils.clamp(p.z + dz, -11.0, 10.5);
+    const rad = 0.28;
+    this.resolveAabb(p, -2.05, 2.05, -0.85, 0.85, rad);
+    for (const c of this.env.colliders) {
+      this.resolveAabb(p, c.minX, c.maxX, c.minZ, c.maxZ, rad);
+    }
+    for (const [cx, cz, cr] of PROP_COLLIDERS) {
+      const ddx = p.x - cx;
+      const ddz = p.z - cz;
+      const d = Math.hypot(ddx, ddz);
+      const min = cr + 0.25;
+      if (d < min && d > 1e-4) {
+        p.x = cx + (ddx / d) * min;
+        p.z = cz + (ddz / d) * min;
+      }
+    }
+  }
+
+  private applyLookDelta(dx: number, dy: number): void {
+    this.vendorYaw -= dx * 0.006;
+    if (this.viewMode === 'first') this.fpPitch = THREE.MathUtils.clamp(this.fpPitch - dy * 0.005, -1.2, 0.65);
+    else this.tpPitch = THREE.MathUtils.clamp(this.tpPitch + dy * 0.006, -0.9, 1.4);
+  }
+
+  private updatePlayer(dt: number): boolean {
+    const walkMode = this.viewMode !== 'counter' && this.phase !== 'title';
+    this.vendor.group.visible = this.viewMode === 'third' && this.phase !== 'title';
+    this.fpHands.group.visible = this.viewMode === 'first' && this.phase !== 'title';
+    let moving = false;
+    if (walkMode && this.phase === 'playing') {
+      const k = this.keys;
+      let fwd = this.moveInputY;
+      let strafe = this.moveInputX;
+      let turn = 0;
+      if (k.has('w') || k.has('arrowup')) fwd += 1;
+      if (k.has('s') || k.has('arrowdown')) fwd -= 1;
+      if (k.has('a')) strafe -= 1;
+      if (k.has('d')) strafe += 1;
+      if (k.has('q') || k.has('arrowleft')) turn += 1;
+      if (k.has('e') || k.has('arrowright')) turn -= 1;
+      this.vendorYaw += turn * 2.2 * dt;
+      const len = Math.hypot(fwd, strafe);
+      if (len > 0.05) {
+        const mag = Math.min(1, len);
+        fwd /= len;
+        strafe /= len;
+        const s = Math.sin(this.vendorYaw);
+        const c = Math.cos(this.vendorYaw);
+        this.moveVendor((-s * fwd + c * strafe) * 3.0 * mag * dt, (-c * fwd - s * strafe) * 3.0 * mag * dt);
+        moving = true;
+      }
+    }
+    this.vendorWalkPhase += dt * (moving ? 9 : 0);
+    const v = this.vendor;
+    v.group.position.copy(this.vendorPos);
+    v.group.position.y = moving ? Math.abs(Math.sin(this.vendorWalkPhase)) * 0.03 : 0;
+    v.group.rotation.y = this.vendorYaw + Math.PI;
+    const swing = moving ? Math.sin(this.vendorWalkPhase) * 0.52 : 0;
+    v.legL.rotation.x = swing;
+    v.legR.rotation.x = -swing;
+    // Natural knee bend when leg swings backward/lifts!
+    v.kneeL.rotation.x = moving ? Math.max(0, Math.sin(this.vendorWalkPhase + 0.6)) * 0.65 : 0;
+    v.kneeR.rotation.x = moving ? Math.max(0, -Math.sin(this.vendorWalkPhase + 0.6)) * 0.65 : 0;
+    this.vendorPatTimer = Math.max(0, this.vendorPatTimer - dt);
+    if (moving) {
+      v.armL.rotation.x = -swing * 0.72;
+      v.armR.rotation.x = swing * 0.72;
+      v.elbowL.rotation.x = -0.25 - Math.max(0, swing) * 0.35;
+      v.elbowR.rotation.x = -0.25 - Math.max(0, -swing) * 0.35;
+    } else if (this.vendorPatTimer > 0) {
+      v.armR.rotation.x = -0.65 + Math.sin(this.vendorPatTimer * 20) * 0.22;
+      v.armL.rotation.x = -0.2;
+      v.elbowR.rotation.x = -0.55;
+      v.elbowL.rotation.x = -0.25;
+    } else {
+      const atCounter = this.vendorPos.distanceTo(VENDOR_HOME) < 0.6;
+      const base = atCounter ? -0.55 : 0;
+      const elbowBase = atCounter ? -0.65 : -0.16;
+      v.armL.rotation.x += (base - v.armL.rotation.x) * Math.min(1, dt * 8);
+      v.armR.rotation.x += (base - v.armR.rotation.x) * Math.min(1, dt * 8);
+      v.elbowL.rotation.x += (elbowBase - v.elbowL.rotation.x) * Math.min(1, dt * 8);
+      v.elbowR.rotation.x += (elbowBase - v.elbowR.rotation.x) * Math.min(1, dt * 8);
+    }
+    this.fpHands.update(dt, this.elapsed, moving);
+    return moving;
+  }
 
   private applyIngredientAtHit(
     grill: GrillStation,
@@ -949,12 +1277,53 @@ export class GameEngine {
     const dt = Math.min(this.clock.getDelta(), 0.05);
     this.elapsed += dt;
 
-    // Smooth camera choreography: hero wide diorama on title -> full cozy counter framing in play!
+    const playerMoving = this.updatePlayer(dt);
+    const wantFov =
+      this.phase === 'title' || this.viewMode === 'counter'
+        ? this.counterFov
+        : this.viewMode === 'first'
+          ? this.compactView
+            ? 62
+            : 70
+          : this.compactView
+            ? 52
+            : 58;
+    if (Math.abs(this.camera.fov - wantFov) > 0.01) {
+      this.camera.fov = wantFov;
+      this.camera.updateProjectionMatrix();
+    }
+
+    // Smooth camera choreography: hero wide diorama on title -> counter / first-person / third-person!
     if (this.phase === 'title') {
       const a = Math.sin(this.elapsed * 0.22) * 0.26;
-      const targetPos = new THREE.Vector3(Math.sin(a) * 4.5, 2.02 + Math.sin(this.elapsed * 0.35) * 0.06, 4.35 + Math.cos(a) * 0.35);
+      const targetPos = new THREE.Vector3(
+        Math.sin(a) * 4.5,
+        2.02 + Math.sin(this.elapsed * 0.35) * 0.06,
+        4.35 + Math.cos(a) * 0.35,
+      );
       this.camera.position.lerp(targetPos, Math.min(1, dt * 3));
       this.camera.lookAt(0, 1.34, -0.35);
+    } else if (this.viewMode === 'first') {
+      this.camera.position.set(
+        this.vendorPos.x,
+        1.52 + (playerMoving ? Math.abs(Math.sin(this.vendorWalkPhase)) * 0.025 : 0),
+        this.vendorPos.z,
+      );
+      this.camera.rotation.set(this.fpPitch, this.vendorYaw, 0, 'YXZ');
+    } else if (this.viewMode === 'third') {
+      const f = new THREE.Vector3(-Math.sin(this.vendorYaw), 0, -Math.cos(this.vendorYaw));
+      const r = new THREE.Vector3(Math.cos(this.vendorYaw), 0, -Math.sin(this.vendorYaw));
+      let dist = 2.55;
+      let target = this.vendorPos.clone().addScaledVector(f, -dist).addScaledVector(r, 0.45);
+      while (dist > 0.9 && this.isBlocked(target.x, target.z, 0.18)) {
+        dist -= 0.25;
+        target = this.vendorPos.clone().addScaledVector(f, -dist).addScaledVector(r, 0.35);
+      }
+      target.y = 2.08 + this.tpPitch;
+      this.camera.position.lerp(target, Math.min(1, dt * 8));
+      const look = this.vendorPos.clone().addScaledVector(f, 1.35).addScaledVector(r, 0.2);
+      look.y = 1.08;
+      this.camera.lookAt(look);
     } else {
       const shakeX = this.cameraShake > 0 ? (Math.random() - 0.5) * this.cameraShake : 0;
       const shakeY = this.cameraShake > 0 ? (Math.random() - 0.5) * this.cameraShake : 0;
@@ -979,6 +1348,7 @@ export class GameEngine {
 
     this.env.update(this.elapsed, dayProgress, this.mode === 'free');
     this.props.update(dt, this.elapsed);
+    this.corgi.update(dt, this.elapsed, this.phase === 'playing');
 
     if (this.phase === 'playing') {
       if (this.mode === 'shift') {
@@ -1055,18 +1425,37 @@ export class GameEngine {
         if (dist < 0.05) {
           c.group.position.set(c.targetX, 0, c.targetZ);
           c.group.rotation.y = 0;
+          c.legL.rotation.x = 0;
+          c.legR.rotation.x = 0;
+          c.kneeL.rotation.x = 0;
+          c.kneeR.rotation.x = 0;
+          c.armL.rotation.x = 0;
+          c.armR.rotation.x = 0;
+          c.elbowL.rotation.x = -0.18;
+          c.elbowR.rotation.x = -0.18;
           c.state = 'waiting';
           c.bubbleScale = 0.01;
         } else {
           const speed = 2.1 * dt;
           c.group.position.x += (dx / dist) * Math.min(speed, dist);
           c.group.position.z += (dz / dist) * Math.min(speed, dist);
-          c.group.position.y = Math.abs(Math.sin(c.walkPhase)) * 0.055;
+          c.group.position.y = Math.abs(Math.sin(c.walkPhase)) * 0.032;
           c.group.rotation.y = Math.atan2(dx, dz) * 0.45;
+          const sw = Math.sin(c.walkPhase) * 0.5;
+          c.legL.rotation.x = sw;
+          c.legR.rotation.x = -sw;
+          c.kneeL.rotation.x = Math.max(0, Math.sin(c.walkPhase + 0.6)) * 0.6;
+          c.kneeR.rotation.x = Math.max(0, -Math.sin(c.walkPhase + 0.6)) * 0.6;
+          c.armL.rotation.x = -sw * 0.7;
+          c.armR.rotation.x = sw * 0.7;
+          c.elbowL.rotation.x = -0.25;
+          c.elbowR.rotation.x = -0.25;
         }
       } else if (c.state === 'waiting') {
-        c.group.position.y = Math.sin(this.elapsed * 2.3 + c.id) * 0.018;
+        c.group.position.y = Math.sin(this.elapsed * 2.3 + c.id) * 0.012;
         c.headGroup.rotation.z = Math.sin(this.elapsed * 1.4 + c.id) * 0.035;
+        c.elbowL.rotation.x = -0.28 + Math.sin(this.elapsed * 1.8 + c.id) * 0.05;
+        c.elbowR.rotation.x = -0.28 - Math.sin(this.elapsed * 1.8 + c.id) * 0.05;
         c.bubbleScale += (1 - c.bubbleScale) * Math.min(1, dt * 10);
 
         if (this.phase === 'playing' && this.mode === 'shift') {
@@ -1085,24 +1474,33 @@ export class GameEngine {
       } else if (c.state === 'happy' || c.state === 'angry') {
         c.stateTimer -= dt;
         if (c.state === 'happy') {
-          c.group.position.y = Math.abs(Math.sin(this.elapsed * 9.5)) * 0.12;
-          c.armL.rotation.z = 0.75 + Math.sin(this.elapsed * 12) * 0.25;
-          c.armR.rotation.z = -0.75 - Math.sin(this.elapsed * 12) * 0.25;
+          c.group.position.y = Math.abs(Math.sin(this.elapsed * 9.5)) * 0.09;
+          c.armL.rotation.z = 0.65 + Math.sin(this.elapsed * 12) * 0.25;
+          c.armR.rotation.z = -0.65 - Math.sin(this.elapsed * 12) * 0.25;
+          c.elbowL.rotation.x = -0.7;
+          c.elbowR.rotation.x = -0.7;
         } else {
           c.headGroup.rotation.y = Math.sin(this.elapsed * 18) * 0.2;
         }
         c.bubbleScale += (1 - c.bubbleScale) * Math.min(1, dt * 8);
         if (c.stateTimer <= 0) {
           c.state = 'leaving';
-          c.armL.rotation.z = 0.25;
-          c.armR.rotation.z = -0.25;
+          c.armL.rotation.z = 0.05;
+          c.armR.rotation.z = -0.05;
         }
       } else if (c.state === 'leaving') {
         const dir = c.id % 2 === 0 ? 1 : -1;
         c.group.position.x += dir * 2.4 * dt;
-        c.group.position.y = Math.abs(Math.sin(c.walkPhase)) * 0.05;
+        c.group.position.y = Math.abs(Math.sin(c.walkPhase)) * 0.032;
         c.group.rotation.y = dir * 0.9;
-        if (Math.abs(c.group.position.x) > 5.4) {
+        const sw = Math.sin(c.walkPhase) * 0.5;
+        c.legL.rotation.x = sw;
+        c.legR.rotation.x = -sw;
+        c.kneeL.rotation.x = Math.max(0, Math.sin(c.walkPhase + 0.6)) * 0.6;
+        c.kneeR.rotation.x = Math.max(0, -Math.sin(c.walkPhase + 0.6)) * 0.6;
+        c.armL.rotation.x = -sw * 0.7;
+        c.armR.rotation.x = sw * 0.7;
+        if (Math.abs(c.group.position.x) > 10.5) {
           this.scene.remove(c.group);
           this.customers.splice(i, 1);
         }
@@ -1181,7 +1579,7 @@ export class GameEngine {
       .filter((c) => c.state !== 'leaving' && c.state !== 'walking_in')
       .map((c) => {
         const anchor = c.group.position.clone();
-        anchor.y += 1.66;
+        anchor.y += 1.76;
         const matched: Partial<Record<IngredientId, boolean>> = {};
         if (activeGrill?.hasPaper) {
           c.required.forEach((id) => {
@@ -1243,6 +1641,8 @@ export class GameEngine {
       musicMuted: sound.isMusicMuted(),
       nowPlaying: sound.getNowPlaying(),
       currentTrack: sound.getCurrentTrackIndex(),
+      viewMode: this.viewMode,
+      dogHungry: this.corgi.isHungry(),
       grills,
       orders,
       upgrades: { ...this.upgrades },

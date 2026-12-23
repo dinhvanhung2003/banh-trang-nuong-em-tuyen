@@ -105,46 +105,47 @@ button:disabled {
 .title-plaque {
   text-align: center;
   margin-bottom: 12px;
-  padding: 11px 28px 13px;
-  border-radius: 22px;
-  background: linear-gradient(160deg, rgba(74, 24, 18, 0.84), rgba(45, 16, 13, 0.88));
-  border: 2px solid rgba(255, 206, 102, 0.72);
+  padding: 12px 28px 14px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(247, 206, 68, 0.94), rgba(226, 178, 42, 0.95));
+  border: 3px solid #9e1b14;
   box-shadow:
-    0 14px 36px rgba(0, 0, 0, 0.44),
-    inset 0 1px 0 rgba(255, 238, 190, 0.28);
-  backdrop-filter: blur(8px);
+    0 14px 36px rgba(0, 0, 0, 0.5),
+    0 0 0 3px rgba(255, 232, 148, 0.45),
+    inset 0 2px 0 rgba(255, 249, 210, 0.6);
+  backdrop-filter: blur(6px);
 }
 
 .title-badge {
   display: inline-block;
-  padding: 2px 10px;
+  padding: 2px 11px;
   border-radius: 99px;
-  background: rgba(255, 200, 69, 0.18);
-  border: 1px solid rgba(255, 208, 102, 0.48);
-  color: #ffe399;
+  background: #14549c;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  color: #fff8df;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  margin-bottom: 3px;
+  margin-bottom: 4px;
 }
 
 .title-heading {
   font-family: var(--font-display);
   font-size: clamp(28px, 4vw, 44px);
-  font-weight: 800;
-  line-height: 1.04;
-  color: #fff0bf;
+  font-weight: 900;
+  line-height: 1.05;
+  color: #a8140e;
   text-shadow:
-    0 4px 14px rgba(0, 0, 0, 0.55),
-    0 0 24px rgba(255, 178, 72, 0.35);
+    0 2px 0 rgba(255, 246, 200, 0.85),
+    0 4px 12px rgba(70, 12, 8, 0.28);
 }
 
 .title-sub {
-  margin-top: 2px;
+  margin-top: 3px;
   font-size: 13px;
-  color: rgba(255, 238, 206, 0.9);
-  font-weight: 500;
+  color: #3d180e;
+  font-weight: 700;
 }
 
 .title-actions {
@@ -968,6 +969,20 @@ html.compact.narrow .now-playing {
 html.compact .music-panel { top: calc(44px + env(safe-area-inset-top)); max-height: calc(100% - 54px); padding: 8px 10px; width: min(300px, 62vw); }
 html.compact .music-track { padding: 5px 8px; margin-bottom: 4px; }
 html.compact .music-group-title { margin: 6px 2px 4px; }
+
+.side-dock { position: absolute; left: calc(14px + env(safe-area-inset-left)); top: calc(78px + env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 6px; pointer-events: none; z-index: 12; }
+.side-btn { pointer-events: auto; width: 58px; height: 52px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: 20px; line-height: 1; background: rgba(40, 24, 18, 0.85); border: 1.5px solid rgba(255, 224, 150, 0.32); backdrop-filter: blur(10px); box-shadow: 0 8px 18px rgba(0, 0, 0, 0.32); }
+.side-btn span { font-size: 10px; font-weight: 800; color: #fff3d6; }
+.side-btn.alert { border-color: #ff8787; box-shadow: 0 0 0 2px rgba(255, 135, 135, 0.35); animation: pulse 0.7s infinite alternate; }
+.joystick-layer { position: absolute; left: calc(18px + env(safe-area-inset-left)); bottom: calc(80px + env(safe-area-inset-bottom)); pointer-events: none; z-index: 13; }
+.joystick { width: 104px; height: 104px; border-radius: 50%; background: rgba(30, 16, 12, 0.45); border: 2px solid rgba(255, 224, 150, 0.4); backdrop-filter: blur(6px); pointer-events: auto; touch-action: none; display: grid; place-items: center; }
+.joy-knob { width: 46px; height: 46px; border-radius: 50%; background: linear-gradient(180deg, #ffe08a, #f5a524); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35); pointer-events: none; }
+html.compact .side-dock { top: calc(44px + env(safe-area-inset-top)); left: calc(8px + env(safe-area-inset-left)); gap: 4px; }
+html.compact .side-btn { width: 46px; height: 40px; font-size: 16px; border-radius: 11px; }
+html.compact .side-btn span { font-size: 8.5px; }
+html.compact .joystick-layer { bottom: calc(58px + env(safe-area-inset-bottom)); left: calc(10px + env(safe-area-inset-left)); }
+html.compact .joystick { width: 92px; height: 92px; }
+html.compact.walk-mode .tip-toast { display: none; }
 
 /* Phone landscape (real landscape OR CSS-rotated portrait via html.compact) */
 html.compact .top-bar {

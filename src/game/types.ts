@@ -1,5 +1,7 @@
 export type GameMode = 'shift' | 'free';
 
+export type ViewMode = 'counter' | 'first' | 'third';
+
 export type GamePhase =
   | 'title'
   | 'playing'
@@ -129,6 +131,8 @@ export interface HudSnapshot {
   musicMuted: boolean;
   nowPlaying: string;
   currentTrack: number;
+  viewMode: ViewMode;
+  dogHungry: boolean;
   grills: GrillSlotSnapshot[];
   orders: CustomerOrderSnapshot[];
   upgrades: UpgradeState;
