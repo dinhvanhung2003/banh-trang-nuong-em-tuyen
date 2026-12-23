@@ -333,8 +333,53 @@ export function buildCounterProps(): CounterProps {
     return bg;
   };
 
-  group.add(buildBottle('chili', 1.06, -0.02, 0xd92b2b, 0xffd43b));
-  group.add(buildBottle('mayo', 1.28, 0.02, 0xfff3cf, 0xd92b2b));
+  group.add(buildBottle('chili', 0.94, -0.08, 0xd92b2b, 0xffd43b));
+  group.add(buildBottle('mayo', 1.09, -0.08, 0xfff3cf, 0xd92b2b));
+
+  // --- Glass Pepper Shaker ("Hũ Tiêu Xay") ---
+  const pepperJar = new THREE.Group();
+  pepperJar.position.set(1.24, COUNTER_Y, -0.08);
+  const pGlass = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.04, 0.044, 0.13, 14),
+    new THREE.MeshStandardMaterial({ color: 0x4b423a, roughness: 0.32, metalness: 0.1 }),
+  );
+  pGlass.position.y = 0.065;
+  pGlass.castShadow = true;
+  const pCap = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.032, 14), steelMat);
+  pCap.position.y = 0.145;
+  const pLabel = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.045, 0.045, 0.048, 14, 1, true),
+    new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.45 }),
+  );
+  pLabel.position.y = 0.065;
+  const pHit = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.24, 10), new THREE.MeshBasicMaterial({ visible: false }));
+  pHit.position.y = 0.11;
+  pHit.userData = { action: 'ingredient', ingredientId: 'pepper' };
+  pepperJar.add(pGlass, pCap, pLabel, pHit);
+  trays.set('pepper', pepperJar);
+  group.add(pepperJar);
+
+  // --- Fiery Satay Chili Oil Jar ("Hũ Sa Tế") with Little Spoon ---
+  const sateJar = new THREE.Group();
+  sateJar.position.set(1.38, COUNTER_Y, 0.01);
+  const sBody = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.052, 0.055, 0.125, 16),
+    new THREE.MeshStandardMaterial({ color: 0xc93416, roughness: 0.24, emissive: 0x5c1104, emissiveIntensity: 0.15 }),
+  );
+  sBody.position.y = 0.062;
+  sBody.castShadow = true;
+  const sRim = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.008, 8, 16), steelMat);
+  sRim.rotation.x = Math.PI / 2;
+  sRim.position.y = 0.126;
+  const sSpoon = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.13, 6), steelMat);
+  sSpoon.position.set(0.02, 0.14, 0.01);
+  sSpoon.rotation.z = -0.38;
+  const sHit = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.24, 10), new THREE.MeshBasicMaterial({ visible: false }));
+  sHit.position.y = 0.11;
+  sHit.userData = { action: 'ingredient', ingredientId: 'sate' };
+  sateJar.add(sBody, sRim, sSpoon, sHit);
+  trays.set('sate', sateJar);
+  group.add(sateJar);
 
   // --- Handheld Woven Bamboo Charcoal Fan ("Quạt nan") ---
   const fanGroup = new THREE.Group();

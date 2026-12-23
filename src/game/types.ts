@@ -19,7 +19,9 @@ export type IngredientId =
   | 'cheese'
   | 'floss'
   | 'chili'
-  | 'mayo';
+  | 'mayo'
+  | 'pepper'
+  | 'sate';
 
 export type IngredientCategory = 'base' | 'topping' | 'sauce';
 

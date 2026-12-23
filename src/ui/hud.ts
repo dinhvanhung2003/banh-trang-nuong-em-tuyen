@@ -684,7 +684,7 @@ export class HudOverlay {
           <div class="modal-card" style="max-width:420px;text-align:center">
             <h2 class="modal-title">Tạm Dừng</h2>
             <p style="margin:10px 0 20px;color:rgba(255,238,204,0.85);font-size:14px;line-height:1.5">
-              Phím tắt: <b>0</b> đặt bánh • <b>1–9, -, =</b> nhân & sốt • <b>F</b> quạt • <b>R</b> xoay • <b>Space</b> gấp & giao • <b>C</b> mở két tiền • <b>V</b> đổi góc nhìn • <b>WASD</b> đi lại • <b>Q/E</b> xoay người • <b>G</b> nựng • <b>H</b> cho ăn • <b>B</b> sủa
+              Phím tắt: <b>0</b> đặt bánh • <b>1–9, -, =, [, ]</b> nhân &amp; gia vị • <b>F</b> quạt • <b>R</b> xoay • <b>Space</b> gấp &amp; giao • <b>C</b> mở két tiền • <b>V</b> đổi góc nhìn • <b>WASD</b> đi lại • <b>Q/E</b> xoay người • <b>G</b> nựng • <b>H</b> cho ăn • <b>B</b> sủa
             </p>
             <div class="modal-actions">
               <button class="btn-primary" id="btn-resume">Tiếp Tục Bán</button>

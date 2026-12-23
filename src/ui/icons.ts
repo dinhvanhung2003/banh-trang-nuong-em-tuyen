@@ -87,6 +87,26 @@ export function ingredientIcon(id: IngredientId): string {
         <rect x="14" y="16" width="8" height="9" rx="2" fill="#4C9AFF"/>
         <circle cx="18" cy="20.5" r="2.2" fill="#FFE066"/>
       </svg>`;
+    case 'pepper':
+      return `<svg viewBox="0 0 36 36" fill="none">
+        <path d="M13 8c0-2 2-3.5 5-3.5s5 1.5 5 3.5h-10Z" fill="#CBD5E1" stroke="#475569" stroke-width="1.8"/>
+        <rect x="11.5" y="8" width="13" height="21" rx="4" fill="#E2E8F0" stroke="#475569" stroke-width="2"/>
+        <path d="M12.5 16h11v10a2.5 2.5 0 0 1-2.5 2.5h-6a2.5 2.5 0 0 1-2.5-2.5V16Z" fill="#4B423A"/>
+        <circle cx="16" cy="20" r="1.2" fill="#1C1917"/>
+        <circle cx="20" cy="22" r="1.3" fill="#A8A29E"/>
+        <circle cx="15" cy="25" r="1.1" fill="#1C1917"/>
+        <circle cx="20.5" cy="18.5" r="1" fill="#D6D3D1"/>
+      </svg>`;
+    case 'sate':
+      return `<svg viewBox="0 0 36 36" fill="none">
+        <path d="M23 5l5 2-6 10" stroke="#CBD5E1" stroke-width="2.2" stroke-linecap="round"/>
+        <rect x="10" y="9" width="16" height="4" rx="1.5" fill="#94A3B8" stroke="#475569" stroke-width="1.6"/>
+        <rect x="9" y="13" width="18" height="17" rx="4.5" fill="#FF7B3B" stroke="#7F1D1D" stroke-width="2"/>
+        <path d="M10.5 18h15v8.5a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3V18Z" fill="#B91C1C"/>
+        <circle cx="15" cy="23" r="1.4" fill="#FACC15"/>
+        <circle cx="20" cy="21" r="1.2" fill="#FACC15"/>
+        <circle cx="18" cy="26.5" r="1.3" fill="#FDE047"/>
+      </svg>`;
   }
 }
 

@@ -218,6 +218,58 @@ export class RicePaperCooking {
       return true;
     }
 
+    if (id === 'pepper' || id === 'sate') {
+      const cx = localToTex(x);
+      const cy = localToTex(z);
+      const tctx = this.toastCtx;
+      if (id === 'pepper') {
+        for (let k = 0; k < 28; k++) {
+          const ang = Math.random() * Math.PI * 2;
+          const dist = Math.random() * 44;
+          tctx.fillStyle = Math.random() > 0.35 ? 'rgba(38, 30, 24, 0.88)' : 'rgba(130, 118, 106, 0.8)';
+          tctx.beginPath();
+          tctx.arc(cx + Math.cos(ang) * dist, cy + Math.sin(ang) * dist, 2 + Math.random() * 2.2, 0, Math.PI * 2);
+          tctx.fill();
+        }
+        const speckMat = new THREE.MeshStandardMaterial({ color: 0x332b24, roughness: 0.85 });
+        for (let k = 0; k < 5; k++) {
+          const sp = new THREE.Mesh(new THREE.DodecahedronGeometry(0.007, 0), speckMat);
+          sp.position.set(x + (Math.random() - 0.5) * 0.11, 0.017, z + (Math.random() - 0.5) * 0.11);
+          this.toppingsGroup.add(sp);
+          this.toppingMeshes.push(sp);
+        }
+      } else {
+        // Rich fiery orange-red satay chili oil brush + crushed chili seeds
+        tctx.save();
+        tctx.fillStyle = 'rgba(220, 62, 18, 0.42)';
+        tctx.beginPath();
+        tctx.ellipse(cx, cy, 42, 24, Math.random() * Math.PI, 0, Math.PI * 2);
+        tctx.fill();
+        for (let k = 0; k < 18; k++) {
+          const ang = Math.random() * Math.PI * 2;
+          const dist = Math.random() * 36;
+          tctx.fillStyle = k % 3 === 0 ? '#facc15' : '#b91c1c';
+          tctx.fillRect(cx + Math.cos(ang) * dist, cy + Math.sin(ang) * dist, 4.5, 3.5);
+        }
+        tctx.restore();
+        const chiliMat = new THREE.MeshStandardMaterial({
+          color: 0xd93818,
+          roughness: 0.25,
+          emissive: 0x6b1204,
+          emissiveIntensity: 0.2,
+        });
+        for (let k = 0; k < 4; k++) {
+          const flake = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.006, 0.016), chiliMat);
+          flake.position.set(x + (Math.random() - 0.5) * 0.10, 0.018, z + (Math.random() - 0.5) * 0.10);
+          flake.rotation.y = Math.random() * Math.PI;
+          this.toppingsGroup.add(flake);
+          this.toppingMeshes.push(flake);
+        }
+      }
+      this.redrawSurface(false);
+      return true;
+    }
+
     // Add 1-3 tactile chunky 3D pieces per sprinkle tap
     const pieces = id === 'sausage' ? 1 : id === 'pork' || id === 'beef' || id === 'corn' ? 3 : 2;
     for (let i = 0; i < pieces; i++) {

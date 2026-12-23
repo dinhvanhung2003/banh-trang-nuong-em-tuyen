@@ -144,6 +144,32 @@ export const INGREDIENTS: IngredientDef[] = [
     hint: 'Xịt sốt béo ngậy',
     minCount: 2,
   },
+  {
+    id: 'pepper',
+    name: 'Tiêu xay',
+    shortName: 'Tiêu',
+    category: 'sauce',
+    color: '#524942',
+    accentColor: '#a89f96',
+    unlockDay: 1,
+    priceBonus: 2000,
+    hotkey: '[',
+    hint: 'Rắc tiêu đen thơm cay',
+    minCount: 2,
+  },
+  {
+    id: 'sate',
+    name: 'Sa tế ớt',
+    shortName: 'Sa tế',
+    category: 'sauce',
+    color: '#c93416',
+    accentColor: '#ff7b3b',
+    unlockDay: 1,
+    priceBonus: 3000,
+    hotkey: ']',
+    hint: 'Quét sa tế ớt sả cay nồng',
+    minCount: 2,
+  },
 ];
 
 export const INGREDIENT_MAP: Record<IngredientId, IngredientDef> = Object.fromEntries(

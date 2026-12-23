@@ -892,7 +892,7 @@ export class GameEngine {
     let matchedCount = 0;
     const req = customer.required;
     for (const id of req) {
-      const need = id === 'egg' ? 1 : id === 'chili' || id === 'mayo' ? 1 : 2;
+      const need = id === 'egg' || INGREDIENT_MAP[id].category === 'sauce' ? 1 : 2;
       if ((grill.paper.counts[id] || 0) >= need) {
         matchedCount++;
       }
@@ -1199,8 +1199,8 @@ export class GameEngine {
 
     const slot = freeSlots[0];
     const unlocked = getUnlockedIngredients(this.day, this.mode === 'free');
-    const toppings = unlocked.filter((i) => i !== 'egg' && i !== 'chili' && i !== 'mayo');
-    const sauces = unlocked.filter((i) => i === 'chili' || i === 'mayo');
+    const toppings = unlocked.filter((i) => INGREDIENT_MAP[i].category === 'topping');
+    const sauces = unlocked.filter((i) => INGREDIENT_MAP[i].category === 'sauce');
 
     const isVip = this.day >= 2 && Math.random() < 0.22;
     const req: IngredientId[] = ['egg'];
@@ -1345,6 +1345,10 @@ export class GameEngine {
         this.selectTool('chili');
       } else if (e.key === '=' || e.key === '+') {
         this.selectTool('mayo');
+      } else if (e.key === '[') {
+        this.selectTool('pepper');
+      } else if (e.key === ']') {
+        this.selectTool('sate');
       } else if (e.key === '0' || e.key === 'p' || e.key === 'P') {
         this.selectTool('paper');
       }
@@ -1657,7 +1661,7 @@ export class GameEngine {
     }
 
     grill.paper.addTopping(id, local.x, local.z);
-    if (id === 'chili' || id === 'mayo') {
+    if (id === 'chili' || id === 'mayo' || id === 'sate') {
       sound.playSauce();
     } else {
       sound.playSprinkle(grill.paper.counts[id]);
@@ -2380,7 +2384,7 @@ export class GameEngine {
         const matched: Partial<Record<IngredientId, boolean>> = {};
         if (activeGrill?.hasPaper) {
           c.required.forEach((id) => {
-            const need = id === 'egg' ? 1 : id === 'chili' || id === 'mayo' ? 1 : 2;
+            const need = id === 'egg' || INGREDIENT_MAP[id].category === 'sauce' ? 1 : 2;
             matched[id] = (activeGrill.paper.counts[id] || 0) >= need;
           });
         }
